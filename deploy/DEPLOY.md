@@ -84,7 +84,9 @@ ssh-keygen -t ed25519 -f ~/.ssh/sello_libre_deploy -C "github-actions-sello-libr
 printf 'command="rrsync /var/www/sello-libre",restrict %s\n' "$(cat ~/.ssh/sello_libre_deploy.pub)" | ssh root@104.236.198.124 'cat >> /home/deploy/.ssh/authorized_keys'
 ```
 
-Prueba (debe listar el directorio vacío, y el `ssh` normal debe ser rechazado):
+Prueba. La primera debe listar el directorio (vacío: una sola línea con `.`). La segunda
+debe **fallar** con `rrsync error: SSH_ORIGINAL_COMMAND does not run rsync`: eso confirma
+que la llave no abre shell.
 
 ```bash
 rsync -e "ssh -i ~/.ssh/sello_libre_deploy -o IdentitiesOnly=yes" deploy@104.236.198.124:
@@ -94,8 +96,9 @@ rsync -e "ssh -i ~/.ssh/sello_libre_deploy -o IdentitiesOnly=yes" deploy@104.236
 ssh -i ~/.ssh/sello_libre_deploy -o IdentitiesOnly=yes deploy@104.236.198.124 id
 ```
 
-> En la Mac, `rsync` es `openrsync`; si la primera prueba da un error de protocolo, usa el de
-> Homebrew (`brew install rsync`) o confía en la del workflow.
+> En la Mac, `/usr/bin/rsync` es `openrsync`. Si la primera prueba da un error de protocolo,
+> instala el de Homebrew (`brew install rsync`), corre `rehash` y comprueba que
+> `which rsync` diga `/opt/homebrew/bin/rsync`.
 
 ## 6. Secrets y variable en GitHub
 

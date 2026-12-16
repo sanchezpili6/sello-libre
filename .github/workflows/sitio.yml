@@ -1,7 +1,7 @@
 # Pruebas, build, despliegue y releases de Sello Libre.
 #
 # - Todo push y PR: pruebas (incluye OpenSSL y la copia de un solo archivo en Chrome) y build.
-# - Push a main: además sube dist/ al droplet, pero solo si la variable del repo
+# - Push a main (o Run workflow sobre main): además sube dist/ al droplet, pero solo si la variable del repo
 #   DESPLEGAR vale "si" (Settings → Secrets and variables → Actions → Variables).
 #   Así el workflow no falla mientras el servidor no esté listo. Ver deploy/DEPLOY.md.
 # - Tag v*: publica un GitHub Release con sello-libre.html y SHA256SUMS.
@@ -79,7 +79,7 @@ jobs:
 
   desplegar:
     needs: probar
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DESPLEGAR == 'si'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.DESPLEGAR == 'si'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
