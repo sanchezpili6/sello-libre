@@ -4,7 +4,7 @@
 //
 // PBKDF2 con WebCrypto; 3DES y ASN.1 con node-forge (WebCrypto no tiene 3DES).
 
-import forge from "node-forge";
+import forge from "./forge";
 import { aBinario, buffer, deBinario, latin1, utf8 } from "./bytes";
 
 const OID = {
@@ -42,11 +42,12 @@ export function validarContrasena(c: string): { ok: true } | { ok: false; error:
   return { ok: true };
 }
 
+type Asn1 = import("node-forge").asn1.Asn1;
 const A = forge.asn1;
 const U = A.Class.UNIVERSAL;
 const T = A.Type;
 
-const seq = (...v: forge.asn1.Asn1[]) => A.create(U, T.SEQUENCE, true, v);
+const seq = (...v: Asn1[]) => A.create(U, T.SEQUENCE, true, v);
 const oid = (o: string) => A.create(U, T.OID, false, A.oidToDer(o).getBytes());
 const octetos = (b: Uint8Array) => A.create(U, T.OCTETSTRING, false, aBinario(b));
 const entero = (n: number) => A.create(U, T.INTEGER, false, A.integerToDer(n).getBytes());
@@ -135,7 +136,7 @@ function noEsKey(): never {
 }
 
 function leerPbes2(der: Uint8Array): ParametrosPbes2 {
-  let raiz: forge.asn1.Asn1;
+  let raiz: Asn1;
   try {
     raiz = A.fromDer(aBinario(der), true);
   } catch {
@@ -187,17 +188,17 @@ function esPrivateKeyInfo(der: Uint8Array): boolean {
   }
 }
 
-function hijos(a: forge.asn1.Asn1 | undefined): forge.asn1.Asn1[] {
+function hijos(a: Asn1 | undefined): Asn1[] {
   if (!a || !a.constructed || !Array.isArray(a.value)) noEsKey();
-  return a.value as forge.asn1.Asn1[];
+  return a.value as Asn1[];
 }
 
-function valor(a: forge.asn1.Asn1 | undefined): string {
+function valor(a: Asn1 | undefined): string {
   if (!a || a.constructed || typeof a.value !== "string") noEsKey();
   return a.value as string;
 }
 
-function leerOid(a: forge.asn1.Asn1 | undefined): string {
+function leerOid(a: Asn1 | undefined): string {
   if (!a || a.type !== T.OID) noEsKey();
   return A.derToOid(valor(a));
 }

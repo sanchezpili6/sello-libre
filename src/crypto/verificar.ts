@@ -1,7 +1,8 @@
 // Comprueba que un .cer (el certificado que entrega el SAT) corresponde a un .key.
-// Todo local: compara el módulo RSA del certificado con el de la llave privada.
+// Todo local: compara el módulo y el exponente RSA del certificado con los de la llave.
+// Lee el ASN.1 directamente (sin forge.pki, que es pesado).
 
-import forge from "node-forge";
+import forge from "./forge";
 import { aBinario } from "./bytes";
 import { descifrarLlavePrivada } from "./pkcs8";
 
@@ -21,86 +22,148 @@ export type DatosCertificado = {
 
 export type ResultadoVerificacion = { coinciden: boolean; certificado: DatosCertificado };
 
-function leerCertificado(bytes: Uint8Array): forge.pki.Certificate {
-  const texto = aBinario(bytes);
-  let der = texto;
-  if (texto.includes("-----BEGIN CERTIFICATE-----")) {
-    der = forge.pem.decode(texto)[0]?.body ?? "";
-  } else if (texto.includes("-----BEGIN")) {
-    throw new Error("Ese archivo no es un certificado (.cer).");
-  }
+type Asn1 = import("node-forge").asn1.Asn1;
+const A = forge.asn1;
+const T = A.Type;
+const U = A.Class.UNIVERSAL;
 
-  let asn1: forge.asn1.Asn1;
-  try {
-    asn1 = forge.asn1.fromDer(der, true);
-  } catch {
-    throw new Error("Ese archivo no es un certificado (.cer) o está dañado.");
-  }
-  const raiz = asn1.value as forge.asn1.Asn1[];
-  // Pistas para los errores típicos: subir el .key o el .req donde va el .cer.
-  const primero = raiz[0];
-  const nieto = Array.isArray(primero?.value) ? (primero.value as forge.asn1.Asn1[])[0] : undefined;
-  if (primero?.type === forge.asn1.Type.SEQUENCE && nieto?.tagClass === forge.asn1.Class.UNIVERSAL && nieto.type === forge.asn1.Type.INTEGER) {
-    throw new Error("Ese archivo parece un .req (el requerimiento), no el .cer. El .cer lo descargas de CertiSAT Web.");
-  }
-  if (primero?.type === forge.asn1.Type.SEQUENCE && nieto?.type === forge.asn1.Type.OID) {
-    throw new Error("Ese archivo parece un .key (la llave privada), no el .cer.");
-  }
-  try {
-    return forge.pki.certificateFromAsn1(asn1);
-  } catch {
-    // forge no lee la versión de .req con atributos como certificado; si llega aquí, no es un .cer.
-    throw new Error("Ese archivo no es un certificado (.cer) o usa un formato que no se reconoce.");
-  }
+const NO_ES_CER = "Ese archivo no es un certificado (.cer) o está dañado.";
+
+function parsear(binario: string): Asn1 {
+  const fromDer = A.fromDer as unknown as (b: string, o: object) => Asn1;
+  return fromDer(binario, { strict: true, decodeBitStrings: false, parseAllBytes: true });
 }
 
-function atributo(cert: forge.pki.Certificate, oid: string): string | undefined {
-  const a = cert.subject.attributes.find((x) => x.type === oid);
-  if (!a || typeof a.value !== "string") return undefined;
-  // forge deja los UTF8String como bytes crudos al leer; los PrintableString son ASCII.
-  if ((a.valueTagClass as number | undefined) === forge.asn1.Type.UTF8) {
-    try {
-      return forge.util.decodeUtf8(a.value);
-    } catch {
-      return a.value;
-    }
-  }
+function hijos(a: Asn1 | undefined, error = NO_ES_CER): Asn1[] {
+  if (!a?.constructed || !Array.isArray(a.value)) throw new Error(error);
+  return a.value as Asn1[];
+}
+
+function primitivo(a: Asn1 | undefined, error = NO_ES_CER): string {
+  if (!a || a.constructed || typeof a.value !== "string") throw new Error(error);
   return a.value;
 }
 
+/** Entero ASN.1 sin ceros a la izquierda, para comparar. */
+function entero(a: Asn1 | undefined, error?: string): string {
+  return primitivo(a, error).replace(/^\x00+/, "");
+}
+
+function derDelCertificado(bytes: Uint8Array): string {
+  const texto = aBinario(bytes);
+  const pem = /-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----/.exec(texto);
+  if (pem) {
+    try {
+      return atob(pem[1]!.replace(/\s+/g, ""));
+    } catch {
+      throw new Error(NO_ES_CER);
+    }
+  }
+  if (texto.includes("-----BEGIN")) throw new Error("Ese archivo no es un certificado (.cer).");
+  return texto;
+}
+
+type Certificado = { serial: string; desde: Date; hasta: Date; subject: Map<string, string>; n: string; e: string };
+
+function leerCertificado(bytes: Uint8Array): Certificado {
+  let raiz: Asn1;
+  try {
+    raiz = parsear(derDelCertificado(bytes));
+  } catch (e) {
+    throw e instanceof Error && e.message.startsWith("Ese archivo") ? e : new Error(NO_ES_CER);
+  }
+
+  // Pistas para los errores típicos: subir el .req o el .key donde va el .cer.
+  const primero = hijos(raiz)[0];
+  const nieto = Array.isArray(primero?.value) ? (primero.value as Asn1[])[0] : undefined;
+  if (primero?.type === T.SEQUENCE && nieto?.tagClass === U && nieto.type === T.INTEGER) {
+    throw new Error("Ese archivo parece un .req (el requerimiento), no el .cer. El .cer lo descargas de CertiSAT Web.");
+  }
+  if (primero?.type === T.SEQUENCE && nieto?.type === T.OID) {
+    throw new Error("Ese archivo parece un .key (la llave privada), no el .cer.");
+  }
+
+  // TBSCertificate: [0] versión (opcional), serial, firma, emisor, vigencia, sujeto, llave pública…
+  const tbs = hijos(primero);
+  const campos = tbs[0]?.tagClass === A.Class.CONTEXT_SPECIFIC ? tbs.slice(1) : tbs;
+  const [serial, , , vigencia, sujeto, spki] = campos;
+
+  const fecha = (a: Asn1 | undefined) => {
+    const v = primitivo(a);
+    if (a!.type === T.UTCTIME) return A.utcTimeToDate(v);
+    if (a!.type === T.GENERALIZEDTIME) return A.generalizedTimeToDate(v);
+    throw new Error(NO_ES_CER);
+  };
+  const [desde, hasta] = hijos(vigencia);
+
+  const subject = new Map<string, string>();
+  for (const rdn of hijos(sujeto)) {
+    for (const atv of hijos(rdn)) {
+      const [tipo, valor] = hijos(atv);
+      const crudo = primitivo(valor);
+      let texto = crudo;
+      if (valor!.type === T.UTF8) {
+        try {
+          texto = forge.util.decodeUtf8(crudo);
+        } catch {
+          /* se deja como viene */
+        }
+      }
+      subject.set(A.derToOid(primitivo(tipo)), texto);
+    }
+  }
+
+  // SubjectPublicKeyInfo: { algoritmo, BIT STRING { RSAPublicKey { n, e } } }
+  const bits = primitivo(hijos(spki)[1]);
+  const [n, e] = hijos(parsear(bits.slice(1)), "El certificado no tiene una llave RSA.");
+
+  return {
+    serial: forge.util.bytesToHex(primitivo(serial)),
+    desde: fecha(desde),
+    hasta: fecha(hasta),
+    subject,
+    n: entero(n),
+    e: entero(e),
+  };
+}
+
 function numeroCertificado(serialHex: string): string {
-  const bytes = forge.util.hexToBytes(serialHex.length % 2 ? `0${serialHex}` : serialHex);
-  return /^[0-9]+$/.test(bytes) ? bytes : serialHex.toUpperCase();
+  const bytes = forge.util.hexToBytes(serialHex);
+  return /^[0-9]+$/.test(bytes) ? bytes : serialHex.replace(/^(00)+/, "").toUpperCase();
 }
 
 export async function verificarParCerKey(cer: Uint8Array, key: Uint8Array, contrasena: string): Promise<ResultadoVerificacion> {
   const cert = leerCertificado(cer);
   const pkcs8 = await descifrarLlavePrivada(key, contrasena);
-  let privada: forge.pki.rsa.PrivateKey;
+  let n: string;
+  let e: string;
   try {
-    privada = forge.pki.privateKeyFromAsn1(forge.asn1.fromDer(aBinario(pkcs8), true)) as forge.pki.rsa.PrivateKey;
+    // PrivateKeyInfo { versión, algoritmo, OCTET STRING { RSAPrivateKey { 0, n, e, … } } }
+    const rsa = hijos(parsear(primitivo(hijos(parsear(aBinario(pkcs8)))[2])));
+    n = entero(rsa[1]);
+    e = entero(rsa[2]);
   } finally {
     pkcs8.fill(0);
   }
-  const publica = cert.publicKey as forge.pki.rsa.PublicKey;
-  const coinciden = Boolean(publica.n) && publica.n.equals(privada.n) && publica.e.equals(privada.e);
+  const coinciden = n === cert.n && e === cert.e;
 
-  const uid = atributo(cert, "2.5.4.45");
-  const serial = atributo(cert, "2.5.4.5");
+  const uid = cert.subject.get("2.5.4.45");
+  const serial = cert.subject.get("2.5.4.5");
+  const sucursal = cert.subject.get("2.5.4.11");
   const ahora = new Date();
-  const sucursal = atributo(cert, "2.5.4.11");
   return {
     coinciden,
     certificado: {
       rfc: uid?.split("/")[0]?.trim(),
       curp: serial?.split("/")[0]?.trim() || undefined,
-      nombre: atributo(cert, "2.5.4.3") ?? atributo(cert, "2.5.4.10"),
+      nombre: cert.subject.get("2.5.4.3") ?? cert.subject.get("2.5.4.10"),
       sucursal,
-      numeroCertificado: numeroCertificado(cert.serialNumber),
-      desde: cert.validity.notBefore,
-      hasta: cert.validity.notAfter,
-      vigente: cert.validity.notBefore <= ahora && ahora <= cert.validity.notAfter,
+      numeroCertificado: numeroCertificado(cert.serial),
+      desde: cert.desde,
+      hasta: cert.hasta,
+      vigente: cert.desde <= ahora && ahora <= cert.hasta,
       esCSD: Boolean(sucursal),
     },
   };
 }
+

@@ -26,6 +26,14 @@ npm install
 npm test
 ```
 
+```bash
+npm run build
+```
+
+`npm run build` deja en `dist/` el sitio (con su service worker) y `dist/sello-libre.html`,
+la versión de un solo archivo. `npm run test:archivo` la abre en Chrome con `file://` y
+genera un CSD de prueba.
+
 - `src/crypto/`: llaves, `.key` (PKCS#8 cifrado) y `.req` (PKCS#10).
 - `src/sat/`: validación de RFC/CURP y armado de los datos del SAT.
 - `docs/formato-sat.md`: el formato exacto que produce Certifica y cómo se obtuvo.

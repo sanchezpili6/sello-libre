@@ -2,7 +2,7 @@
 // subject con x500UniqueIdentifier, serialNumber, CN|O y OU; atributo challengePassword;
 // firma SHA1withRSA. Ver docs/formato-sat.md.
 
-import forge from "node-forge";
+import forge from "./forge";
 import { aBinario, buffer, deBinario, utf8 } from "./bytes";
 import { ALGORITMO_FIRMA, exportarSpki } from "./llaves";
 import { challengePassword, type SubjectSAT } from "../sat/subject";
@@ -17,12 +17,13 @@ const OID = {
   sha1WithRSA: "1.2.840.113549.1.1.5",
 };
 
+type Asn1 = import("node-forge").asn1.Asn1;
 const A = forge.asn1;
 const U = A.Class.UNIVERSAL;
 const T = A.Type;
 
-const seq = (...v: forge.asn1.Asn1[]) => A.create(U, T.SEQUENCE, true, v);
-const set = (...v: forge.asn1.Asn1[]) => A.create(U, T.SET, true, v);
+const seq = (...v: Asn1[]) => A.create(U, T.SEQUENCE, true, v);
+const set = (...v: Asn1[]) => A.create(U, T.SET, true, v);
 const oid = (o: string) => A.create(U, T.OID, false, A.oidToDer(o).getBytes());
 const nulo = () => A.create(U, T.NULL, false, "");
 
@@ -42,7 +43,7 @@ function imprimible(texto: string, campo: string) {
 
 const utf8String = (texto: string) => A.create(U, T.UTF8, false, aBinario(utf8(texto)));
 
-const rdn = (tipo: string, valor: forge.asn1.Asn1) => set(seq(oid(tipo), valor));
+const rdn = (tipo: string, valor: Asn1) => set(seq(oid(tipo), valor));
 
 export async function crearRequerimiento(subject: SubjectSAT, llaves: CryptoKeyPair): Promise<Uint8Array> {
   const nombre = seq(
@@ -77,12 +78,12 @@ export async function crearRequerimiento(subject: SubjectSAT, llaves: CryptoKeyP
 export async function verificarRequerimiento(der: Uint8Array, modulo?: string): Promise<boolean> {
   try {
     const raiz = A.fromDer(aBinario(der), { strict: true, decodeBitStrings: false } as never);
-    const [info, alg, firma] = raiz.value as forge.asn1.Asn1[];
+    const [info, alg, firma] = raiz.value as Asn1[];
     if (!info || !alg || !firma) return false;
-    const algOid = A.derToOid((alg.value as forge.asn1.Asn1[])[0]!.value as string);
+    const algOid = A.derToOid((alg.value as Asn1[])[0]!.value as string);
     if (algOid !== OID.sha1WithRSA) return false;
 
-    const spki = (info.value as forge.asn1.Asn1[])[2]!;
+    const spki = (info.value as Asn1[])[2]!;
     const llave = await crypto.subtle.importKey(
       "spki",
       buffer(deBinario(A.toDer(spki).getBytes())),

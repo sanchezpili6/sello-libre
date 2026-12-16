@@ -9,6 +9,10 @@
       name="description"
       content="Genera en tu navegador la llave (.key) y el requerimiento (.req) para tramitar tu Certificado de Sello Digital del SAT. Sin instalar nada, sin Windows y sin enviar tus datos a ningún lado."
     />
+    <meta name="theme-color" content="#0b5d6b" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="stylesheet" href="/src/estilos.css" />
   </head>
   <body>
@@ -24,7 +28,11 @@
         </p>
         <ul class="garantias">
           <li><strong>Nada sale de tu computadora.</strong> No hay servidor: la llave se crea aquí y la página tiene prohibido conectarse a internet.</li>
-          <li><strong>Funciona sin internet.</strong> Puedes desconectarte antes de empezar.</li>
+          <li>
+            <strong>Funciona sin internet.</strong> Puedes desconectarte antes de empezar.
+            <span data-solo-web>También puedes <a href="./sello-libre.html" download>descargar esta página como un solo archivo</a> y abrirla con doble clic cuando quieras.</span>
+            <span data-solo-archivo hidden>Estás usando la copia descargada: no necesita internet ni servidor.</span>
+          </li>
           <li><strong>Código abierto.</strong> <a href="https://github.com/sanchezpili6/sello-libre" rel="noopener">Puedes revisar cómo funciona</a>.</li>
         </ul>
         <nav class="indice" aria-label="Secciones">
@@ -46,6 +54,10 @@
       </p>
     </div>
 
+    <noscript>
+      <div class="contenedor"><p class="aviso aviso-prueba">Esta página necesita JavaScript para crear tu llave en el navegador. Actívalo para continuar.</p></div>
+    </noscript>
+
     <main class="contenedor">
       <section id="antes" aria-labelledby="antes-titulo">
         <h2 id="antes-titulo">Antes de empezar</h2>
@@ -62,7 +74,7 @@
       <section id="generar" aria-labelledby="generar-titulo">
         <h2 id="generar-titulo">1. Genera tus archivos</h2>
 
-        <form id="formulario" novalidate>
+        <form id="formulario" method="dialog" novalidate>
           <fieldset>
             <legend>¿Para quién es el sello?</legend>
             <div class="opciones">
@@ -208,7 +220,7 @@
       <section id="verificar" aria-labelledby="verificar-titulo">
         <h2 id="verificar-titulo">Verifica que tu .cer corresponde a tu .key</h2>
         <p>Útil cuando tienes varios sellos y no sabes cuál certificado va con cuál llave. También se hace aquí, sin enviar nada.</p>
-        <form id="form-verificar" novalidate>
+        <form id="form-verificar" method="dialog" novalidate>
           <div class="campo">
             <label for="v-cer">Certificado (.cer)</label>
             <input type="file" id="v-cer" accept=".cer,.crt,.pem" />

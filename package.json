@@ -10,10 +10,12 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && vite build --mode unarchivo",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:archivo": "node tools/probar-archivo.mjs",
+    "iconos": "node tools/iconos.mjs"
   },
   "dependencies": {
     "node-forge": "1.4.5"

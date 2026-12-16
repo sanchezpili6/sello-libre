@@ -6,3 +6,4 @@ reference/
 
 # Configuración local de Claude Code (rutas de esta Mac)
 .claude/
+/dist-unarchivo/

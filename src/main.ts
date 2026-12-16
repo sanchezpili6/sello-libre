@@ -283,6 +283,29 @@ $<HTMLFormElement>("#form-verificar").addEventListener("submit", async (ev) => {
   }
 });
 
+// --- Uso sin internet ------------------------------------------------------
+
+if (import.meta.env.MODE === "unarchivo") {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-solo-web]")) el.hidden = true;
+  for (const el of document.querySelectorAll<HTMLElement>("[data-solo-archivo]")) el.hidden = false;
+} else if (import.meta.env.PROD && "serviceWorker" in navigator && window.isSecureContext && location.protocol !== "file:") {
+  // Guarda la página para usarla sin conexión. Si falla, la página sigue funcionando.
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+
+// --- Navegador sin criptografía ----------------------------------------------
+// WebCrypto solo existe en contextos seguros (https, localhost o archivo local en los
+// navegadores actuales). Si no está, se explica en vez de fallar a medias.
+
+if (!window.isSecureContext || !globalThis.crypto?.subtle) {
+  boton.disabled = true;
+  for (const b of document.querySelectorAll<HTMLButtonElement>("#form-verificar button[type=submit]")) b.disabled = true;
+  estado.classList.add("error");
+  estado.textContent =
+    "Tu navegador no permite crear llaves en esta página. Ábrela desde su dirección con https:// " +
+    "o descárgala y ábrela con Chrome, Firefox, Edge o Safari actualizados.";
+}
+
 // --- Inicio ------------------------------------------------------------------
 
 actualizarVisibilidad();

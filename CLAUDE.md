@@ -67,10 +67,12 @@ src/
   ui/       fuerza.ts (medidor de contraseña) · nombres.ts (nombres de archivo)
   generar.ts  validación del formulario y orquestación (sin DOM)
   main.ts   conecta index.html con lo anterior · estilos.css
-  sw.ts     service worker (precache de los archivos del build)
-public/     manifest.webmanifest, íconos
+  crypto/forge.ts  carga solo asn1/des/aes/util de node-forge (bundle de 91 kB)
+public/     manifest.webmanifest, íconos (generados con tools/iconos.mjs)
 test/       fixtures/ · forma-asn1.ts · *.test.ts (Vitest; openssl.test.ts usa openssl si existe)
-tools/      referencia/ (arnés que genera las fixtures con Certifica.jar)
+tools/      referencia/ (fixtures con Certifica.jar) · iconos.mjs · probar-archivo.mjs
+vite.config.ts  CSP en <meta>, service worker generado (dist/sw.js) y modo "unarchivo"
+                (dist/sello-libre.html: JS y CSS en línea, CSP por hash SHA-256)
 deploy/     sello.sanchezpili.com.conf · DEPLOY.md
 ```
 Vite + TypeScript sin framework (la UI es un formulario y una guía; un framework no se paga).
@@ -98,7 +100,8 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
      para su precache y se rige por los headers de su propio archivo, no los de la página.
    - `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy:
      no-referrer`, `Permissions-Policy` restrictiva, `Cross-Origin-Opener-Policy: same-origin`.
-   - `Cache-Control: no-cache` para `index.html` y `sw.js`; `immutable` para `/assets/*`.
+   - `Cache-Control: no-cache` para `index.html`, `sw.js` y `sello-libre.html`; `immutable`
+     para `/assets/*`. `sello-libre.html` con `Content-Disposition: attachment`.
    - `access_log off` (no hay nada que medir y así no guardamos IPs).
    - Comprobar la calificación en securityheaders.com y Mozilla Observatory.
 4. **CI** (`.github/workflows/deploy.yml`): en push a `main` → `npm ci`, pruebas (incluido
@@ -119,10 +122,14 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
    medidor, descargas, guía de CertiSAT, verificación .cer↔.key, dudas comunes, modo oscuro.
    Probado en el navegador con el build de producción: CSP activa, cero peticiones de red,
    lo generado pasa openssl y tiene la misma estructura que Certifica. Pendientes: revisar
-   los pasos de la guía de CertiSAT contra el portal real (fase 6) y reducir el bundle
-   (317 kB: node-forge completo; se usan solo asn1, des, aes, pki).
-4. **Offline**: service worker + manifest; build `.html` de un solo archivo. Verificar que
-   WebCrypto funciona abriéndolo desde `file://` en Safari, Chrome y Firefox.
+   los pasos de la guía de CertiSAT contra el portal real (fase 6).
+4. **Offline** ✔ (2026-12-16): bundle 317→91 kB (forge por módulos, verificar.ts sin
+   forge.pki); PWA con service worker propio (precache, caché versionada por contenido,
+   `ignoreVary`); `dist/sello-libre.html` de un solo archivo con CSP por hash. Probado:
+   con el servidor apagado la PWA carga y genera; en Chrome real con `file://` genera sin
+   red ni errores (`npm run test:archivo`). Formularios con `method="dialog"`: sin JS no se
+   envía nada (antes el navegador intentaba mandar la contraseña en la URL; la CSP lo
+   bloqueaba). Aviso claro si no hay WebCrypto. Falta probar `file://` en Safari y Firefox.
 5. **Despliegue**: DNS, nginx, cert, CI, headers.
 6. **Validación real** (checklist de abajo) y luego difundir.
 
@@ -133,7 +140,8 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
 - [ ] Prueba real: tramitar un CSD propio con la herramienta en CertiSAT Web.
 - [ ] Timbrar una factura de prueba con un PAC usando ese CSD.
 - [ ] DevTools → Network: cero peticiones al generar; la consola no muestra violaciones de CSP.
-- [ ] Funciona en modo avión (PWA instalada y `.html` descargado).
+- [x] Funciona sin servidor (PWA en caché) y desde `file://` en Chrome.
+- [ ] `sello-libre.html` desde `file://` en Safari y Firefox.
 - [ ] Safari, Chrome y Firefox en Mac; Chrome/Edge en Windows; Safari en iPhone (al menos
       que no se rompa; descargar archivos en iOS es delicado).
 - [ ] Hash publicado del release = hash de lo que sirve `sello.sanchezpili.com`.
