@@ -132,8 +132,9 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
    red ni errores (`npm run test:archivo`). Formularios con `method="dialog"`: sin JS no se
    envía nada (antes el navegador intentaba mandar la contraseña en la URL; la CSP lo
    bloqueaba). Aviso claro si no hay WebCrypto. Falta probar `file://` en Safari y Firefox.
-5. **Despliegue**: preparado (2026-12-16), falta aplicarlo en el droplet siguiendo
-   `deploy/DEPLOY.md` (DNS, nginx, cert, llave, secrets, `DESPLEGAR=si`). Probado en local:
+5. **Despliegue** ✔ (2026-12-16): en línea en https://sello.sanchezpili.com, desplegado por
+   CI (environment `produccion`, solo `main`); release `v0.1.0` publicado y su
+   `sello-libre.html` tiene el mismo SHA-256 que el servido. Antes, probado en local:
    la config pasa `nginx -t` en nginx 1.27 y manda todos los headers; Chrome real registra
    el service worker con esos headers y sin avisos en consola; el rsync del workflow contra
    un contenedor con `rrsync` sube y borra bien, y la llave no puede salir del directorio
@@ -152,7 +153,7 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
 - [ ] `sello-libre.html` desde `file://` en Safari y Firefox.
 - [ ] Safari, Chrome y Firefox en Mac; Chrome/Edge en Windows; Safari en iPhone (al menos
       que no se rompa; descargar archivos en iOS es delicado).
-- [ ] Hash publicado del release = hash de lo que sirve `sello.sanchezpili.com`.
+- [x] Hash publicado del release = hash de lo que sirve `sello.sanchezpili.com` (v0.1.0).
 
 ## UX y tono
 Todo en español, claro y sin jerga. Explicar qué es cada archivo, que la contraseña no se

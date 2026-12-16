@@ -20,20 +20,36 @@
 
     <header class="encabezado">
       <div class="contenedor">
-        <p class="marca">Sello Libre</p>
-        <h1>Genera tu llave y tu requerimiento para el Certificado de Sello Digital (CSD)</h1>
+        <p class="marca">
+          <svg class="sello" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="29" class="sello-fondo" />
+            <circle cx="32" cy="32" r="16.6" fill="none" stroke="currentColor" stroke-width="4.5" />
+            <circle cx="32" cy="32" r="6.4" fill="currentColor" />
+          </svg>
+          Sello Libre
+        </p>
+        <h1>Tu sello digital del SAT, <span class="resalte">sin Windows y sin Java</span></h1>
         <p class="bajada">
-          Lo mismo que hace el programa Certifica del SAT, pero en tu navegador: sirve en Mac, Linux y Windows,
-          sin instalar Java ni nada más.
+          Genera la llave (.key) y el requerimiento (.req) del Certificado de Sello Digital (CSD), lo mismo que hace el
+          programa Certifica, pero aquí en tu navegador. Sirve en Mac, Linux, Windows y hasta en el celular.
         </p>
         <ul class="garantias">
-          <li><strong>Nada sale de tu computadora.</strong> No hay servidor: la llave se crea aquí y la página tiene prohibido conectarse a internet.</li>
           <li>
-            <strong>Funciona sin internet.</strong> Puedes desconectarte antes de empezar.
-            <span data-solo-web>También puedes <a href="./sello-libre.html" download>descargar esta página como un solo archivo</a> y abrirla con doble clic cuando quieras.</span>
-            <span data-solo-archivo hidden>Estás usando la copia descargada: no necesita internet ni servidor.</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
+            <div><strong>Nada sale de tu computadora</strong> La llave se crea aquí y la página tiene prohibido conectarse a internet.</div>
           </li>
-          <li><strong>Código abierto.</strong> <a href="https://github.com/sanchezpili6/sello-libre" rel="noopener">Puedes revisar cómo funciona</a>.</li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0" /><circle cx="12" cy="19" r="1" /><path d="M3 3l18 18" /></svg>
+            <div>
+              <strong>Funciona sin internet</strong> Puedes desconectarte antes de empezar.
+              <span data-solo-web>O <a href="./sello-libre.html" download>descarga la página</a> y ábrela con doble clic.</span>
+              <span data-solo-archivo hidden>Estás usando la copia descargada.</span>
+            </div>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16" /></svg>
+            <div><strong>Código abierto y gratis</strong> <a href="https://github.com/sanchezpili6/sello-libre" rel="noopener">Revisa cómo funciona</a>. Sin anuncios ni registro.</div>
+          </li>
         </ul>
         <nav class="indice" aria-label="Secciones">
           <a href="#generar">Generar</a>
@@ -61,7 +77,7 @@
     <main class="contenedor">
       <section id="antes" aria-labelledby="antes-titulo">
         <h2 id="antes-titulo">Antes de empezar</h2>
-        <ul>
+        <ul class="checklist">
           <li>
             El <strong>CSD</strong> (sello digital) sirve para facturar. <strong>No es la e.firma</strong> (antes FIEL),
             aunque las dos usen archivos .cer y .key.
@@ -72,7 +88,7 @@
       </section>
 
       <section id="generar" aria-labelledby="generar-titulo">
-        <h2 id="generar-titulo">1. Genera tus archivos</h2>
+        <h2 id="generar-titulo"><span class="num" aria-hidden="true">1</span>Genera tus archivos</h2>
 
         <form id="formulario" method="dialog" novalidate>
           <fieldset>
@@ -203,7 +219,7 @@
       </section>
 
       <section id="que-sigue" aria-labelledby="que-sigue-titulo">
-        <h2 id="que-sigue-titulo">2. Qué sigue: envía el .req al SAT</h2>
+        <h2 id="que-sigue-titulo"><span class="num" aria-hidden="true">2</span>Envía el .req al SAT</h2>
         <ol class="pasos">
           <li>Entra a <strong>CertiSAT Web</strong> desde el portal del SAT (sat.gob.mx). Busca "CertiSAT Web" o "Certificado de Sello Digital".</li>
           <li>Inicia sesión con tu <strong>e.firma</strong>: su .cer, su .key y <em>su</em> contraseña. No uses los archivos que acabas de crear.</li>
@@ -218,9 +234,10 @@
       </section>
 
       <section id="verificar" aria-labelledby="verificar-titulo">
-        <h2 id="verificar-titulo">Verifica que tu .cer corresponde a tu .key</h2>
-        <p>Útil cuando tienes varios sellos y no sabes cuál certificado va con cuál llave. También se hace aquí, sin enviar nada.</p>
-        <form id="form-verificar" method="dialog" novalidate>
+        <h2 id="verificar-titulo"><span class="num" aria-hidden="true">3</span>Comprueba tu .cer</h2>
+        <p>Cuando el SAT te dé el certificado, verifica que corresponde a tu llave. También sirve si tienes varios sellos y no sabes cuál va con cuál. Todo pasa aquí, sin enviar nada.</p>
+        <form id="form-verificar" class="tarjeta" method="dialog" novalidate>
+          <div class="dos-columnas">
           <div class="campo">
             <label for="v-cer">Certificado (.cer)</label>
             <input type="file" id="v-cer" accept=".cer,.crt,.pem" />
@@ -228,6 +245,7 @@
           <div class="campo">
             <label for="v-key">Llave privada (.key)</label>
             <input type="file" id="v-key" accept=".key" />
+          </div>
           </div>
           <div class="campo">
             <label for="v-contrasena">Contraseña de la llave</label>
@@ -276,7 +294,17 @@
 
     <footer class="pie">
       <div class="contenedor">
-        <p>Sello Libre es software libre (licencia MIT), sin fines de lucro y sin relación con el SAT. <a href="https://github.com/sanchezpili6/sello-libre" rel="noopener">Código fuente</a>.</p>
+        <div class="pie-fila">
+          <p>
+            Sello Libre es software libre (licencia MIT), sin fines de lucro y sin relación con el SAT.
+            Hecho por <a href="https://sanchezpili.com" rel="noopener">Pili Sánchez</a> ·
+            <a href="https://github.com/sanchezpili6/sello-libre" rel="noopener">Código fuente</a>
+          </p>
+          <a class="cafe" href="https://buymeacoffee.com/sanchezpili6" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h13v5a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6V9zM17 11h1.5a2.5 2.5 0 0 1 0 5H17M8 2.5v3M12 2.5v3" /></svg>
+            ¿Te sirvió? Invítame un café
+          </a>
+        </div>
       </div>
     </footer>
 
