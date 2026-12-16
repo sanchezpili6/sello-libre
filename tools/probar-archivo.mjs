@@ -21,18 +21,23 @@ const perfil = mkdtempSync(join(tmpdir(), "sello-libre-chrome-"));
 const PUERTO = 9339;
 // En los runners de CI (Ubuntu 24.04) el sandbox de Chrome no arranca; la máquina es desechable.
 const extra = process.env.CI ? ["--no-sandbox"] : [];
-const proc = spawn(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", ...extra, `--user-data-dir=${perfil}`, `--remote-debugging-port=${PUERTO}`, "about:blank"], { stdio: "ignore" });
+const proc = spawn(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", ...extra, `--user-data-dir=${perfil}`, `--remote-debugging-port=${PUERTO}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let salidaChrome = "";
+proc.stderr.on("data", (d) => (salidaChrome += d).length > 20000 && (salidaChrome = salidaChrome.slice(-10000)));
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 try {
+  // En los runners de CI Chrome a veces tarda varios segundos en abrir el puerto.
   let destinos;
-  for (let i = 0; i < 100 && !destinos; i++) {
+  for (let i = 0; i < 300 && !destinos && proc.exitCode === null; i++) {
     await esperar(100);
     try {
       destinos = await (await fetch(`http://127.0.0.1:${PUERTO}/json`)).json();
     } catch {}
   }
-  const ws = new WebSocket(destinos.find((d) => d.type === "page").webSocketDebuggerUrl);
+  const pagina = destinos?.find((d) => d.type === "page");
+  if (!pagina) throw new Error(`Chrome no abrió el puerto de depuración (código ${proc.exitCode}).\n${salidaChrome.slice(-3000)}`);
+  const ws = new WebSocket(pagina.webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener("open", r));
 
   let id = 0;
