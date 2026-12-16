@@ -1,0 +1,163 @@
+# Pruebas, build, despliegue y releases de Sello Libre.
+#
+# - Todo push y PR: pruebas (incluye OpenSSL y la copia de un solo archivo en Chrome) y build.
+# - Push a main: además sube dist/ al droplet, pero solo si la variable del repo
+#   DESPLEGAR vale "si" (Settings → Secrets and variables → Actions → Variables).
+#   Así el workflow no falla mientras el servidor no esté listo. Ver deploy/DEPLOY.md.
+# - Tag v*: publica un GitHub Release con sello-libre.html y SHA256SUMS.
+#
+# Las configs de nginx (deploy/) NO se despliegan aquí: se aplican a mano.
+
+name: Sitio
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sitio-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  probar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+
+      # npm 10 truena al resolver Vitest 5 ("reading 'edgesOut'"); usamos el de packageManager.
+      - name: Instalar dependencias
+        run: |
+          npm install -g "$(node -p 'require("./package.json").packageManager')"
+          npm --version
+          npm ci
+
+      - name: Pruebas
+        run: |
+          openssl version
+          npm test
+
+      - name: Build reproducible
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
+          npm run build
+
+      - name: Probar la copia de un solo archivo (file:// en Chrome)
+        run: npm run test:archivo
+
+      - name: Hashes
+        run: |
+          cd dist
+          find . -type f | sed 's|^\./||' | LC_ALL=C sort | xargs sha256sum > "$RUNNER_TEMP/SHA256SUMS"
+          cd ..
+          mv "$RUNNER_TEMP/SHA256SUMS" dist/
+          cat dist/SHA256SUMS
+          {
+            echo '### SHA-256'
+            echo '```'
+            grep -E ' (index\.html|sello-libre\.html|sw\.js)$' dist/SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          retention-days: 30
+          if-no-files-found: error
+
+  desplegar:
+    needs: probar
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DESPLEGAR == 'si'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: desplegar
+      cancel-in-progress: false
+    environment:
+      name: produccion
+      url: https://sello.sanchezpili.com
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Preparar SSH
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # La llave solo puede usar rsync dentro de /var/www/sello-libre (rrsync en el
+      # servidor), así que el destino es relativo a ese directorio.
+      # Primero los archivos nuevos con hash (no pisan nada) y después el resto, con
+      # --delay-updates para que el cambio de index.html sea casi atómico.
+      - name: Subir dist/ al droplet
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          SSH="ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          rsync -rlz --chmod=D755,F644 -e "$SSH" dist/assets/ "deploy@${DEPLOY_HOST}:assets/"
+          rsync -rlz --chmod=D755,F644 --delete-after --delay-updates -e "$SSH" dist/ "deploy@${DEPLOY_HOST}:"
+
+      - name: Comprobar lo publicado
+        run: |
+          URL=https://sello.sanchezpili.com
+          curl -fsS -D headers.txt -o index.html "$URL/"
+          cat headers.txt
+          grep -qi "^content-security-policy: default-src 'none'; connect-src 'none'" headers.txt \
+            || { echo "::error::Falta la CSP en la respuesta"; exit 1; }
+          curl -fsS -o sello-libre.html "$URL/sello-libre.html"
+          curl -fsS -o sw.js "$URL/sw.js"
+          # Lo que sirve el sitio debe ser byte por byte lo que compiló este workflow.
+          (cd dist && grep -E ' (index\.html|sello-libre\.html|sw\.js)$' SHA256SUMS) > esperado
+          sha256sum index.html sello-libre.html sw.js > servido
+          diff esperado servido && echo "Lo publicado coincide con el build."
+
+  publicar:
+    needs: probar
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Crear el release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          {
+            echo "Copia de un solo archivo: descarga \`sello-libre.html\` y ábrela con doble clic."
+            echo
+            echo "Para comprobar que es la misma que se compiló aquí y la que sirve el sitio:"
+            echo
+            echo '```'
+            grep -E ' (index\.html|sello-libre\.html|sw\.js)$' dist/SHA256SUMS
+            echo '```'
+            echo
+            echo "Cualquiera puede recompilar desde este tag con \`npm ci && npm run build\` y comparar con \`SHA256SUMS\`."
+          } > notas.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file notas.md --verify-tag \
+            dist/sello-libre.html dist/SHA256SUMS

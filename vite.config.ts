@@ -44,7 +44,7 @@ function serviceWorker(): Plugin {
     generateBundle: {
       order: "post", // después de que Vite emite index.html, para incluirlo en la versión
       handler(_, bundle) {
-        const publicos = readdirSync(resolve(import.meta.dirname, "public"));
+        const publicos = readdirSync(resolve(import.meta.dirname, "public")).sort();
         const archivos = [
           "./",
           ...Object.keys(bundle).filter((f) => !f.endsWith(".map")),

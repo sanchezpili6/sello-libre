@@ -19,7 +19,9 @@ if (!chrome) throw new Error("No encontré Chrome; indica la ruta en la variable
 const archivo = pathToFileURL(resolve(import.meta.dirname, "../dist/sello-libre.html")).href;
 const perfil = mkdtempSync(join(tmpdir(), "sello-libre-chrome-"));
 const PUERTO = 9339;
-const proc = spawn(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${perfil}`, `--remote-debugging-port=${PUERTO}`, "about:blank"], { stdio: "ignore" });
+// En los runners de CI (Ubuntu 24.04) el sandbox de Chrome no arranca; la máquina es desechable.
+const extra = process.env.CI ? ["--no-sandbox"] : [];
+const proc = spawn(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", ...extra, `--user-data-dir=${perfil}`, `--remote-debugging-port=${PUERTO}`, "about:blank"], { stdio: "ignore" });
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 try {

@@ -73,7 +73,8 @@ test/       fixtures/ · forma-asn1.ts · *.test.ts (Vitest; openssl.test.ts usa
 tools/      referencia/ (fixtures con Certifica.jar) · iconos.mjs · probar-archivo.mjs
 vite.config.ts  CSP en <meta>, service worker generado (dist/sw.js) y modo "unarchivo"
                 (dist/sello-libre.html: JS y CSS en línea, CSP por hash SHA-256)
-deploy/     sello.sanchezpili.com.conf · DEPLOY.md
+deploy/     sello.sanchezpili.com.conf · sello-libre-headers.conf (snippet) · DEPLOY.md
+.github/workflows/sitio.yml  pruebas, build, despliegue (si vars.DESPLEGAR == 'si') y releases
 ```
 Vite + TypeScript sin framework (la UI es un formulario y una guía; un framework no se paga).
 `crypto/` no toca el DOM, para probarlo en Node con Vitest.
@@ -104,11 +105,12 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
      para `/assets/*`. `sello-libre.html` con `Content-Disposition: attachment`.
    - `access_log off` (no hay nada que medir y así no guardamos IPs).
    - Comprobar la calificación en securityheaders.com y Mozilla Observatory.
-4. **CI** (`.github/workflows/deploy.yml`): en push a `main` → `npm ci`, pruebas (incluido
-   `openssl.sh`), build, calcular SHA-256, rsync de `dist/` a `/var/www/sello-libre`,
-   smoke test (200 + header CSP presente). En tags `v*` → GitHub Release con el `.html`
-   descargable y `SHA256SUMS`. Llave de deploy propia para este repo (no reutilizar la de
-   la página personal) o, mejor, restringida con `rrsync` al directorio del sitio.
+4. **CI** (`.github/workflows/sitio.yml`): en push/PR → npm 11, pruebas (OpenSSL incluido),
+   build con `SOURCE_DATE_EPOCH`, `test:archivo` en Chrome, `SHA256SUMS`. En push a `main` y
+   con la variable `DESPLEGAR=si` → rsync en dos pasos (assets primero, luego el resto con
+   `--delete-after --delay-updates`) y comprobación de que lo servido tiene el mismo SHA-256
+   que el build. En tags `v*` → GitHub Release con `sello-libre.html` y `SHA256SUMS`. Llave
+   propia de este repo, atada a `rrsync /var/www/sello-libre` en `authorized_keys`.
 5. **Espejo:** GitHub Pages del mismo repo como respaldo si el droplet cae (opcional).
 
 ## Plan por fases
@@ -130,7 +132,13 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
    red ni errores (`npm run test:archivo`). Formularios con `method="dialog"`: sin JS no se
    envía nada (antes el navegador intentaba mandar la contraseña en la URL; la CSP lo
    bloqueaba). Aviso claro si no hay WebCrypto. Falta probar `file://` en Safari y Firefox.
-5. **Despliegue**: DNS, nginx, cert, CI, headers.
+5. **Despliegue**: preparado (2026-12-16), falta aplicarlo en el droplet siguiendo
+   `deploy/DEPLOY.md` (DNS, nginx, cert, llave, secrets, `DESPLEGAR=si`). Probado en local:
+   la config pasa `nginx -t` en nginx 1.27 y manda todos los headers; Chrome real registra
+   el service worker con esos headers y sin avisos en consola; el rsync del workflow contra
+   un contenedor con `rrsync` sube y borra bien, y la llave no puede salir del directorio
+   ni abrir shell. Dos builds seguidos dan bytes idénticos. actionlint sin errores.
+   `test/deploy.test.ts` amarra la CSP de nginx a la de `vite.config.ts`.
 6. **Validación real** (checklist de abajo) y luego difundir.
 
 ## Validación antes de difundir
