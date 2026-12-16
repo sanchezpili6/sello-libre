@@ -1,0 +1,142 @@
+# Sello Libre: generador de CSD sin Windows (proyecto sin fines de lucro)
+
+## Qué es
+Una página web estática que reemplaza a Certifica, el programa .jar del SAT, para generar
+lo necesario para tramitar un Certificado de Sello Digital (CSD): la llave privada (.key)
+y el requerimiento (.req). Es para la gente que no tiene Windows o se desespera con el SAT.
+No se monetiza. Objetivo: que funcione, que sea confiable y que se entienda.
+
+Vive en **`sello.sanchezpili.com`** (nombre provisional, confirmar), servida como archivos
+estáticos por el nginx del droplet, igual que la página personal.
+
+## Principios (no negociables)
+- **Nada sale del navegador.** Sin backend, sin analytics, sin fuentes ni scripts de
+  terceros, sin llamadas de red al generar. La llave privada nunca viaja a ningún servidor.
+  Lo garantiza la CSP (`connect-src 'none'`), no solo la buena intención.
+- **Funciona sin internet.** Instalable como PWA (service worker escrito a mano, sin
+  plugin) y, además, descargable como **un solo `.html`** que se abre con doble clic.
+  Sin CDNs: todo empaquetado.
+- **Código abierto y auditable.** Repo público, dependencias mínimas, build reproducible
+  (lockfile, Node fijado, `SOURCE_DATE_EPOCH`). Cada release publica el SHA-256 del bundle
+  y del `.html` descargable; GitHub Actions compila y cualquiera puede recompilar y comparar.
+- **No se hace pasar por el SAT.** Sin logos ni colores institucionales. Aviso visible:
+  herramienta independiente, sin relación con el SAT.
+
+## Alcance v1
+El formato exacto está en **`docs/formato-sat.md`** (sacado del bytecode de Certifica 4.10).
+
+1. Formulario: RFC (13 física / 12 moral), CURP, nombre/denominación/razón social,
+   representante legal opcional (RFC y CURP; obligatorio en la práctica para persona moral),
+   nombre de la sucursal/unidad (máx. 64), contraseña de la llave (8–256 caracteres,
+   **solo ASCII**, con confirmación y medidor). Correo: Certifica lo pide pero no va en el
+   `.req` del CSD; no pedirlo si la referencia lo confirma. Validar RFC y CURP (incluido el
+   dígito verificador) antes de generar. Persona moral entra en v1: solo cambia CN→O y el
+   armado de RFC/CURP con el representante.
+2. Generar par RSA 2048 con WebCrypto (`RSASSA-PKCS1-v1_5`, extractable).
+3. Exportar `.key`: PKCS#8 `EncryptedPrivateKeyInfo` DER, PBES2 + PBKDF2-HMAC-SHA1
+   (2048 iteraciones, sal de 8 bytes) + **DES-EDE3-CBC**. WebCrypto no tiene 3DES: PBKDF2
+   con WebCrypto, 3DES y ASN.1 con `node-forge`. **Sal e IV aleatorios** (Certifica los usa
+   casi constantes; ver el documento): misma estructura, más seguro.
+4. Exportar `.req`: PKCS#10 firmado con **SHA1withRSA** como Certifica (probar SHA-256 en un
+   trámite real después, no antes). Subject: x500UniqueIdentifier, serialNumber, CN u O, OU.
+   `challengePassword` = valor derivado del RFC (no lleva la contraseña).
+5. Descargar ambos con nombres claros (`CSD_<RFC>_<sucursal>.key` / `.req`), con `Blob` +
+   `<a download>`. Después de descargar, borrar del estado la llave y la contraseña.
+6. Guía paso a paso: subir el `.req` a CertiSAT Web con la e.firma, descargar el `.cer`,
+   qué hacer con cada archivo y a quién (no) dárselo.
+7. Herramienta extra: verificar que un `.cer` corresponde a un `.key` (todo local).
+
+## Fuera de alcance (v2)
+Convertir a .pem/.pfx para PACs, avisos de vencimiento, e.firma (FIEL), inglés.
+
+## Lo más delicado: compatibilidad exacta con el SAT
+No inventar el formato: copiarlo de una salida real de Certifica. **Hecho:**
+- `docs/formato-sat.md`: formato exacto del `.key` y del `.req`, con las rarezas de Certifica.
+- `test/fixtures/`: referencias reales (física, física con representante, moral) con datos
+  ficticios, generadas con `tools/referencia/GenerarReferencia.java`. Ese arnés llama a las
+  clases de `reference/Certifica.jar` sin interfaz; el jar no se sube al repo.
+- Las pruebas comparan la estructura ASN.1 de lo generado contra esas referencias, sin
+  comparar llaves, firmas, sal ni IV.
+
+## Arquitectura
+```
+src/
+  crypto/   llaves.ts (RSA, WebCrypto) · pkcs8.ts (.key) · csr.ts (.req) · bytes.ts
+            · verify.ts (.cer ↔ .key, pendiente)
+  sat/      rfc.ts · curp.ts · subject.ts (armado del subject y challengePassword)
+  ui/       formulario, medidor de contraseña, guía
+  sw.ts     service worker (precache de los archivos del build)
+public/     manifest.webmanifest, íconos
+test/       fixtures/ · forma-asn1.ts · *.test.ts (Vitest; openssl.test.ts usa openssl si existe)
+tools/      referencia/ (arnés que genera las fixtures con Certifica.jar)
+deploy/     sello.sanchezpili.com.conf · DEPLOY.md
+```
+Vite + TypeScript sin framework (la UI es un formulario y una guía; un framework no se paga).
+`crypto/` no toca el DOM, para probarlo en Node con Vitest.
+
+Entorno: Node 22+ (`.nvmrc`; en esta Mac, `~/.nvm/versions/node/v23.7.0`, porque el Node
+por defecto de Homebrew es 18) y **npm 11** (`npx -y npm@11 install`): npm 10.9 truena con
+`Cannot read properties of null (reading 'edgesOut')` al resolver Vitest 5. Dependencias
+fijadas con versión exacta (`.npmrc`).
+
+## Despliegue (droplet, mismo patrón que la página personal)
+Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
+`kof.sanchezpili.com` por proxy a Docker. Certificado `sanchezpili.com` de certbot. Usuario
+`deploy` con llave de rsync. Ver `../sanchezpili6/site/deploy/DEPLOY.md`.
+
+1. **DNS** (Namecheap): registro `A` `sello` → IP del droplet (o el comodín `*` si ya existe).
+2. **Droplet:** `/var/www/sello-libre`, propiedad de `deploy`. Config nginx estática en
+   `deploy/sello.sanchezpili.com.conf` (puerto 80; certbot agrega 443). Ampliar el cert:
+   `certbot --nginx --cert-name sanchezpili.com --expand -d … -d sello.sanchezpili.com`.
+3. **Headers en nginx** (y CSP también en `<meta>` para que el `.html` descargado la lleve):
+   - `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self';
+     img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'none';
+     form-action 'none'; base-uri 'none'; frame-ancestors 'none'`
+   - `/sw.js` con su propia CSP (`connect-src 'self'`): el service worker necesita `fetch`
+     para su precache y se rige por los headers de su propio archivo, no los de la página.
+   - `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy:
+     no-referrer`, `Permissions-Policy` restrictiva, `Cross-Origin-Opener-Policy: same-origin`.
+   - `Cache-Control: no-cache` para `index.html` y `sw.js`; `immutable` para `/assets/*`.
+   - `access_log off` (no hay nada que medir y así no guardamos IPs).
+   - Comprobar la calificación en securityheaders.com y Mozilla Observatory.
+4. **CI** (`.github/workflows/deploy.yml`): en push a `main` → `npm ci`, pruebas (incluido
+   `openssl.sh`), build, calcular SHA-256, rsync de `dist/` a `/var/www/sello-libre`,
+   smoke test (200 + header CSP presente). En tags `v*` → GitHub Release con el `.html`
+   descargable y `SHA256SUMS`. Llave de deploy propia para este repo (no reutilizar la de
+   la página personal) o, mejor, restringida con `rrsync` al directorio del sitio.
+5. **Espejo:** GitHub Pages del mismo repo como respaldo si el droplet cae (opcional).
+
+## Plan por fases
+0. ~~`git init`, licencia, README~~ ✔ (2026-12-16; MIT). Falta crear el repo público en GitHub.
+1. ~~**Referencia SAT**~~ ✔ (2026-12-16): formato documentado y fixtures generadas. Lo que
+   falta solo se confirma con el SAT real (fase 6).
+2. **Núcleo cripto con pruebas** ✔ (2026-12-16) salvo la verificación `.cer`↔`.key`
+   (necesita un `.cer` de prueba). 51 pruebas: misma forma ASN.1 que Certifica en los tres
+   casos, descifra las llaves de Certifica, OpenSSL abre y verifica lo nuestro.
+3. **UI**: formulario, validaciones, medidor, descargas, guía, avisos.
+4. **Offline**: service worker + manifest; build `.html` de un solo archivo. Verificar que
+   WebCrypto funciona abriéndolo desde `file://` en Safari, Chrome y Firefox.
+5. **Despliegue**: DNS, nginx, cert, CI, headers.
+6. **Validación real** (checklist de abajo) y luego difundir.
+
+## Validación antes de difundir
+- [x] El `.key` abre con `openssl pkcs8 -inform DER -in x.key` usando la contraseña (test/openssl.test.ts).
+- [x] El `.req` pasa `openssl req -verify` (test/openssl.test.ts).
+- [x] La estructura ASN.1 coincide con la referencia de Certifica (pruebas en verde).
+- [ ] Prueba real: tramitar un CSD propio con la herramienta en CertiSAT Web.
+- [ ] Timbrar una factura de prueba con un PAC usando ese CSD.
+- [ ] DevTools → Network: cero peticiones al generar; la consola no muestra violaciones de CSP.
+- [ ] Funciona en modo avión (PWA instalada y `.html` descargado).
+- [ ] Safari, Chrome y Firefox en Mac; Chrome/Edge en Windows; Safari en iPhone (al menos
+      que no se rompa; descargar archivos en iOS es delicado).
+- [ ] Hash publicado del release = hash de lo que sirve `sello.sanchezpili.com`.
+
+## UX y tono
+Todo en español, claro y sin jerga. Explicar qué es cada archivo, que la contraseña no se
+puede recuperar y que el `.key` no se comparte con nadie (ni con el contador por correo sin
+la contraseña aparte). Errores típicos: confundir CSD con e.firma, perder la contraseña,
+subir el archivo equivocado (el `.key` en vez del `.req`).
+
+## Contexto de la autora
+María del Pilar Sánchez: stack principal Python, React (TS/JS) y Vue. Mac con Apple Silicon.
+Otros proyectos en el mismo droplet: página personal (`../sanchezpili6`), KOF (`../KOF`).
