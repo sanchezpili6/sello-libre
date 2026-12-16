@@ -62,9 +62,11 @@ No inventar el formato: copiarlo de una salida real de Certifica. **Hecho:**
 ```
 src/
   crypto/   llaves.ts (RSA, WebCrypto) · pkcs8.ts (.key) · csr.ts (.req) · bytes.ts
-            · verify.ts (.cer ↔ .key, pendiente)
+            · verificar.ts (.cer ↔ .key)
   sat/      rfc.ts · curp.ts · subject.ts (armado del subject y challengePassword)
-  ui/       formulario, medidor de contraseña, guía
+  ui/       fuerza.ts (medidor de contraseña) · nombres.ts (nombres de archivo)
+  generar.ts  validación del formulario y orquestación (sin DOM)
+  main.ts   conecta index.html con lo anterior · estilos.css
   sw.ts     service worker (precache de los archivos del build)
 public/     manifest.webmanifest, íconos
 test/       fixtures/ · forma-asn1.ts · *.test.ts (Vitest; openssl.test.ts usa openssl si existe)
@@ -113,7 +115,12 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
 2. **Núcleo cripto con pruebas** ✔ (2026-12-16) salvo la verificación `.cer`↔`.key`
    (necesita un `.cer` de prueba). 51 pruebas: misma forma ASN.1 que Certifica en los tres
    casos, descifra las llaves de Certifica, OpenSSL abre y verifica lo nuestro.
-3. **UI**: formulario, validaciones, medidor, descargas, guía, avisos.
+3. **UI** ✔ (2026-12-16): formulario (física/moral/representante), validación en vivo,
+   medidor, descargas, guía de CertiSAT, verificación .cer↔.key, dudas comunes, modo oscuro.
+   Probado en el navegador con el build de producción: CSP activa, cero peticiones de red,
+   lo generado pasa openssl y tiene la misma estructura que Certifica. Pendientes: revisar
+   los pasos de la guía de CertiSAT contra el portal real (fase 6) y reducir el bundle
+   (317 kB: node-forge completo; se usan solo asn1, des, aes, pki).
 4. **Offline**: service worker + manifest; build `.html` de un solo archivo. Verificar que
    WebCrypto funciona abriéndolo desde `file://` en Safari, Chrome y Firefox.
 5. **Despliegue**: DNS, nginx, cert, CI, headers.

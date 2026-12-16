@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="es-MX">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Sello Libre: genera tu .key y .req del CSD sin Windows</title>
+    <meta
+      name="description"
+      content="Genera en tu navegador la llave (.key) y el requerimiento (.req) para tramitar tu Certificado de Sello Digital del SAT. Sin instalar nada, sin Windows y sin enviar tus datos a ningún lado."
+    />
+    <link rel="stylesheet" href="/src/estilos.css" />
+  </head>
+  <body>
+    <a class="saltar" href="#generar">Ir al formulario</a>
+
+    <header class="encabezado">
+      <div class="contenedor">
+        <p class="marca">Sello Libre</p>
+        <h1>Genera tu llave y tu requerimiento para el Certificado de Sello Digital (CSD)</h1>
+        <p class="bajada">
+          Lo mismo que hace el programa Certifica del SAT, pero en tu navegador: sirve en Mac, Linux y Windows,
+          sin instalar Java ni nada más.
+        </p>
+        <ul class="garantias">
+          <li><strong>Nada sale de tu computadora.</strong> No hay servidor: la llave se crea aquí y la página tiene prohibido conectarse a internet.</li>
+          <li><strong>Funciona sin internet.</strong> Puedes desconectarte antes de empezar.</li>
+          <li><strong>Código abierto.</strong> <a href="https://github.com/sanchezpili6/sello-libre" rel="noopener">Puedes revisar cómo funciona</a>.</li>
+        </ul>
+        <nav class="indice" aria-label="Secciones">
+          <a href="#generar">Generar</a>
+          <a href="#que-sigue">Qué sigue</a>
+          <a href="#verificar">Verificar .cer</a>
+          <a href="#dudas">Dudas comunes</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="contenedor">
+      <p class="aviso aviso-prueba" role="note">
+        <strong>Versión de prueba.</strong> Los archivos tienen el mismo formato que los de Certifica, pero esta herramienta
+        todavía no se ha probado en un trámite real. Si lo usas, cuéntanos cómo te fue.
+      </p>
+      <p class="aviso" role="note">
+        Herramienta independiente y sin fines de lucro. <strong>No tiene relación con el SAT.</strong>
+      </p>
+    </div>
+
+    <main class="contenedor">
+      <section id="antes" aria-labelledby="antes-titulo">
+        <h2 id="antes-titulo">Antes de empezar</h2>
+        <ul>
+          <li>
+            El <strong>CSD</strong> (sello digital) sirve para facturar. <strong>No es la e.firma</strong> (antes FIEL),
+            aunque las dos usen archivos .cer y .key.
+          </li>
+          <li>Para enviar la solicitud al SAT necesitas tu <strong>e.firma vigente</strong>. Esta página no la usa ni la pide.</li>
+          <li>Ten a la mano tu RFC, tu CURP y tu nombre tal como aparecen en tu Constancia de Situación Fiscal.</li>
+        </ul>
+      </section>
+
+      <section id="generar" aria-labelledby="generar-titulo">
+        <h2 id="generar-titulo">1. Genera tus archivos</h2>
+
+        <form id="formulario" novalidate>
+          <fieldset>
+            <legend>¿Para quién es el sello?</legend>
+            <div class="opciones">
+              <label class="opcion"><input type="radio" name="tipo" value="fisica" checked /> Persona física</label>
+              <label class="opcion"><input type="radio" name="tipo" value="moral" /> Persona moral (empresa, asociación)</label>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend id="datos-titulo">Tus datos</legend>
+
+            <div class="campo">
+              <label for="rfc">RFC</label>
+              <input id="rfc" name="rfc" class="clave" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="13" aria-describedby="rfc-ayuda rfc-error" />
+              <p class="ayuda" id="rfc-ayuda">13 caracteres para persona física, 12 para persona moral.</p>
+              <p class="error" id="rfc-error" hidden></p>
+            </div>
+
+            <div class="campo" data-solo="fisica">
+              <label for="curp">CURP</label>
+              <input id="curp" name="curp" class="clave" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="18" aria-describedby="curp-error" />
+              <p class="error" id="curp-error" hidden></p>
+            </div>
+
+            <div class="campo">
+              <label for="nombre" id="nombre-etiqueta">Nombre completo</label>
+              <input id="nombre" name="nombre" autocomplete="off" spellcheck="false" aria-describedby="nombre-ayuda nombre-error" />
+              <p class="ayuda" id="nombre-ayuda">Como aparece en tu Constancia de Situación Fiscal.</p>
+              <p class="error" id="nombre-error" hidden></p>
+            </div>
+
+            <div class="campo" data-solo="fisica">
+              <label class="casilla">
+                <input type="checkbox" id="con-representante" name="conRepresentante" />
+                Lo tramita un representante legal
+              </label>
+              <p class="ayuda">Solo para menores de edad, personas con incapacidad declarada o sucesiones con albacea.</p>
+            </div>
+          </fieldset>
+
+          <fieldset id="representante" hidden>
+            <legend>Representante legal</legend>
+            <p class="ayuda" data-solo="moral">Para persona moral siempre se piden los datos del representante legal.</p>
+            <div class="campo">
+              <label for="rfc-representante">RFC del representante legal</label>
+              <input id="rfc-representante" name="rfcRepresentante" class="clave" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="13" aria-describedby="rfcRepresentante-error" />
+              <p class="error" id="rfcRepresentante-error" hidden></p>
+            </div>
+            <div class="campo">
+              <label for="curp-representante">CURP del representante legal</label>
+              <input id="curp-representante" name="curpRepresentante" class="clave" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="18" aria-describedby="curpRepresentante-error" />
+              <p class="error" id="curpRepresentante-error" hidden></p>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>El sello</legend>
+            <div class="campo">
+              <label for="sucursal">Nombre de la sucursal o unidad</label>
+              <input id="sucursal" name="sucursal" autocomplete="off" maxlength="64" aria-describedby="sucursal-ayuda sucursal-error" />
+              <p class="ayuda" id="sucursal-ayuda">
+                Un nombre para identificar este sello, por ejemplo <em>Matriz</em> o <em>Tienda Centro</em>.
+                <span class="contador" id="sucursal-contador">0/64</span>
+              </p>
+              <p class="error" id="sucursal-error" hidden></p>
+            </div>
+
+            <div class="campo">
+              <label for="contrasena">Contraseña de la llave privada</label>
+              <div class="con-boton">
+                <input id="contrasena" name="contrasena" type="password" autocomplete="new-password" spellcheck="false" maxlength="256" aria-describedby="contrasena-ayuda fuerza contrasena-error" />
+                <button type="button" class="secundario mostrar" data-mostrar="contrasena" aria-pressed="false">Mostrar</button>
+              </div>
+              <p class="ayuda" id="contrasena-ayuda">
+                De 8 a 256 caracteres, sin acentos ni ñ. Una frase de varias palabras es fácil de recordar y difícil de adivinar.
+              </p>
+              <div class="fuerza" id="fuerza" aria-live="polite">
+                <div class="barra" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                <p class="fuerza-etiqueta"></p>
+                <ul class="fuerza-consejos"></ul>
+              </div>
+              <p class="error" id="contrasena-error" hidden></p>
+            </div>
+
+            <div class="campo">
+              <label for="confirmacion">Escribe la contraseña otra vez</label>
+              <input id="confirmacion" name="confirmacion" type="password" autocomplete="new-password" spellcheck="false" maxlength="256" aria-describedby="confirmacion-error" />
+              <p class="error" id="confirmacion-error" hidden></p>
+            </div>
+          </fieldset>
+
+          <div class="importante">
+            <p><strong>Importante:</strong> la contraseña no se puede recuperar. Ni el SAT ni nadie más la conoce. Si la olvidas o pierdes el archivo .key, tendrás que tramitar un CSD nuevo.</p>
+            <label class="casilla">
+              <input type="checkbox" id="entendido" name="entendido" aria-describedby="entendido-error" />
+              Entiendo y voy a guardar mi contraseña en un lugar seguro.
+            </label>
+            <p class="error" id="entendido-error" hidden></p>
+          </div>
+
+          <button type="submit" class="primario" id="boton-generar">Generar mis archivos</button>
+          <p class="estado" id="estado" role="status" aria-live="polite"></p>
+        </form>
+
+        <div id="resultado" class="resultado" hidden tabindex="-1">
+          <h3>Tus archivos están listos</h3>
+          <p>Descarga los dos y guárdalos juntos en una carpeta segura.</p>
+          <div class="archivos">
+            <div class="archivo">
+              <button type="button" class="primario" id="descargar-req">Descargar .req</button>
+              <p class="nombre-archivo" id="nombre-req"></p>
+              <p><strong>El requerimiento.</strong> Este es el que subes al SAT en CertiSAT Web.</p>
+            </div>
+            <div class="archivo">
+              <button type="button" class="primario" id="descargar-key">Descargar .key</button>
+              <p class="nombre-archivo" id="nombre-key"></p>
+              <p><strong>Tu llave privada.</strong> No se sube a ningún lado. Con ella y su contraseña se firman tus facturas.</p>
+            </div>
+          </div>
+          <p class="estado" id="estado-descargas" role="status" aria-live="polite"></p>
+          <p>
+            Sigue con el paso 2, <a href="#que-sigue">Qué sigue</a>. ¿Necesitas otro sello?
+            <button type="button" class="secundario" id="otro">Generar otro CSD</button>
+          </p>
+        </div>
+      </section>
+
+      <section id="que-sigue" aria-labelledby="que-sigue-titulo">
+        <h2 id="que-sigue-titulo">2. Qué sigue: envía el .req al SAT</h2>
+        <ol class="pasos">
+          <li>Entra a <strong>CertiSAT Web</strong> desde el portal del SAT (sat.gob.mx). Busca "CertiSAT Web" o "Certificado de Sello Digital".</li>
+          <li>Inicia sesión con tu <strong>e.firma</strong>: su .cer, su .key y <em>su</em> contraseña. No uses los archivos que acabas de crear.</li>
+          <li>Elige la opción para <strong>enviar la solicitud de Certificado de Sello Digital</strong>.</li>
+          <li>Selecciona tu archivo <strong>.req</strong> (el que empieza con <code>CSD_</code>) y firma la solicitud con tu e.firma.</li>
+          <li>Guarda el acuse.</li>
+          <li>Entra a la opción de <strong>recuperación de certificados</strong>, busca por tu RFC y descarga el nuevo <strong>.cer</strong>. A veces tarda unos minutos en aparecer.</li>
+          <li>Guarda el .cer junto con tu .key. Si quieres, comprueba abajo que corresponden.</li>
+          <li>En tu sistema de facturación o con tu proveedor (PAC) da de alta el <strong>.cer</strong>, el <strong>.key</strong> y la contraseña de la llave.</li>
+        </ol>
+        <p class="ayuda">Los nombres de las opciones pueden cambiar en el portal del SAT.</p>
+      </section>
+
+      <section id="verificar" aria-labelledby="verificar-titulo">
+        <h2 id="verificar-titulo">Verifica que tu .cer corresponde a tu .key</h2>
+        <p>Útil cuando tienes varios sellos y no sabes cuál certificado va con cuál llave. También se hace aquí, sin enviar nada.</p>
+        <form id="form-verificar" novalidate>
+          <div class="campo">
+            <label for="v-cer">Certificado (.cer)</label>
+            <input type="file" id="v-cer" accept=".cer,.crt,.pem" />
+          </div>
+          <div class="campo">
+            <label for="v-key">Llave privada (.key)</label>
+            <input type="file" id="v-key" accept=".key" />
+          </div>
+          <div class="campo">
+            <label for="v-contrasena">Contraseña de la llave</label>
+            <div class="con-boton">
+              <input type="password" id="v-contrasena" autocomplete="off" spellcheck="false" />
+              <button type="button" class="secundario mostrar" data-mostrar="v-contrasena" aria-pressed="false">Mostrar</button>
+            </div>
+          </div>
+          <button type="submit" class="primario">Verificar</button>
+        </form>
+        <div id="v-resultado" class="resultado-verificacion" role="status" aria-live="polite" hidden></div>
+      </section>
+
+      <section id="dudas" aria-labelledby="dudas-titulo">
+        <h2 id="dudas-titulo">Dudas comunes</h2>
+        <details>
+          <summary>¿Por qué debería confiar en esta página?</summary>
+          <p>
+            No tienes que confiar a ciegas. Todo pasa en tu navegador y la página tiene una regla de seguridad que le
+            prohíbe conectarse a internet, así que no hay forma de que envíe tu llave. Puedes comprobarlo: desconéctate de
+            internet antes de generar, o abre las herramientas de desarrollador en la pestaña Red. El código es abierto.
+          </p>
+        </details>
+        <details>
+          <summary>Subí el archivo equivocado / el SAT rechazó mi archivo</summary>
+          <p>Al SAT solo se sube el <strong>.req</strong>. El <strong>.key</strong> nunca se sube a CertiSAT. Para iniciar sesión se usa la e.firma, no estos archivos.</p>
+        </details>
+        <details>
+          <summary>Olvidé la contraseña de mi llave</summary>
+          <p>No hay forma de recuperarla. Genera aquí archivos nuevos y tramita otro CSD. Si el anterior ya estaba en uso, puedes revocarlo en CertiSAT Web.</p>
+        </details>
+        <details>
+          <summary>¿Por qué no puedo usar acentos ni ñ en la contraseña?</summary>
+          <p>Algunos programas leen esas letras de forma distinta según el sistema operativo, y la misma llave podría abrir en una computadora y no en otra. Sin acentos se evita el problema.</p>
+        </details>
+        <details>
+          <summary>¿Puedo compartir el .key con mi contador?</summary>
+          <p>Quien tenga tu .key y tu contraseña puede facturar a tu nombre. Si alguien más factura por ti, entrégaselo en persona o por un medio seguro, y la contraseña por otro lado. Nunca los mandes juntos en el mismo correo.</p>
+        </details>
+        <details>
+          <summary>Mi RFC tiene Ñ o &amp;</summary>
+          <p>Por ahora esta herramienta no puede generar el requerimiento para esos RFC. Usa Certifica del SAT mientras lo resolvemos.</p>
+        </details>
+      </section>
+    </main>
+
+    <footer class="pie">
+      <div class="contenedor">
+        <p>Sello Libre es software libre (licencia MIT), sin fines de lucro y sin relación con el SAT. <a href="https://github.com/sanchezpili6/sello-libre" rel="noopener">Código fuente</a>.</p>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

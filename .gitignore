@@ -3,3 +3,6 @@ dist/
 .DS_Store
 # Binario del SAT: solo para estudio local, no se redistribuye
 reference/
+
+# Configuración local de Claude Code (rutas de esta Mac)
+.claude/
