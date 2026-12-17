@@ -76,7 +76,8 @@ src/
   generar.ts  validación del formulario y orquestación (sin DOM)
   main.ts   conecta index.html con lo anterior · estilos.css
   crypto/forge.ts  carga solo asn1/des/aes/util de node-forge (bundle de 91 kB)
-public/     manifest.webmanifest, íconos (generados con tools/iconos.mjs)
+public/     manifest.webmanifest, íconos (generados con tools/iconos.mjs) · robots.txt,
+            sitemap.txt y vista-previa.png (tools/vista-previa.html), fuera de la caché offline
 test/       fixtures/ (incl. e.firma ficticia y fisica.sdg) · forma-asn1.ts · sdg.ts
             · *.test.ts (Vitest; openssl.test.ts usa openssl si existe)
 tools/      referencia/ (GenerarReferencia y GenerarSobre con Certifica.jar) · iconos.mjs

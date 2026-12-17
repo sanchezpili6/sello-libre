@@ -16,7 +16,10 @@ describe("index.html", () => {
   });
 
   it("no carga nada de otro sitio", () => {
-    const externos = [...html.matchAll(/<(script|link|img|iframe)\b[^>]*(src|href)="(https?:)?\/\//g)].map((m) => m[0]);
+    // rel="canonical" solo le dice al buscador cuál es la URL de la página; no se descarga.
+    const externos = [...html.matchAll(/<(script|link|img|iframe)\b[^>]*(src|href)="(https?:)?\/\//g)]
+      .map((m) => m[0])
+      .filter((e) => !e.startsWith('<link rel="canonical"'));
     expect(externos).toEqual([]);
   });
 });

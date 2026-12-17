@@ -32,6 +32,9 @@ function csp(): Plugin {
   };
 }
 
+/** Archivos de public/ que leen buscadores y redes, no la página: no van en la caché offline. */
+const SOLO_PARA_BUSCADORES = new Set(["robots.txt", "sitemap.txt", "vista-previa.png"]);
+
 /**
  * Service worker escrito a mano: precarga todos los archivos del build y después los
  * sirve desde la caché, así la página funciona sin internet. El nombre de la caché
@@ -44,7 +47,9 @@ function serviceWorker(): Plugin {
     generateBundle: {
       order: "post", // después de que Vite emite index.html, para incluirlo en la versión
       handler(_, bundle) {
-        const publicos = readdirSync(resolve(import.meta.dirname, "public")).sort();
+        const publicos = readdirSync(resolve(import.meta.dirname, "public"))
+          .filter((f) => !SOLO_PARA_BUSCADORES.has(f))
+          .sort();
         const archivos = [
           "./",
           ...Object.keys(bundle).filter((f) => !f.endsWith(".map")),
@@ -139,7 +144,8 @@ function unArchivo(): Plugin {
         )}`;
 
         return html
-          .replace(META_CHARSET, metaCsp(politica))
+          // La copia descargable no debe competir en buscadores con la página.
+          .replace(META_CHARSET, `${metaCsp(politica)}\n    <meta name="robots" content="noindex" />`)
           .replace(/<link rel="manifest"[^>]*>\s*/, "")
           .replace(/<link rel="apple-touch-icon"[^>]*>\s*/, "")
           .replace(/<link rel="icon"[^>]*>/, `<link rel="icon" href="${favicon}" />`)
