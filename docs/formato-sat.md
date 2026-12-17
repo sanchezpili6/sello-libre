@@ -189,6 +189,26 @@ ContentInfo (BER, longitud indefinida)
 Sin CRLs. Los atributos firmados van en orden DER del SET (contentType, signingTime,
 messageDigest). `openssl cms -verify -noverify -inform DER` lo verifica y extrae el ZIP.
 
+### De dónde salen los datos del `.req`: de la e.firma
+
+En el trámite de CSD, Certifica **no deja escribir** nombre, RFC ni CURP: primero pide el `.cer`
+de la e.firma y copia sus datos (`mx.sat.gob.b.c` → `mx.sat.gob.f.e`, ver
+`tools/referencia/DatosEfirma.java`). CertiSAT lo exige: si no coinciden, rechaza el `.sdg` con
+«Requerimiento de Sellos generado con datos diferentes del certificado que lo ensobreta»
+(nos pasó el 2026-12-16, en la primera prueba real, por haber pedido los datos a mano).
+
+| Dato del `.req`        | Sale del certificado de la e.firma                                   |
+| ---------------------- | -------------------------------------------------------------------- |
+| Nombre (CN u O)        | CN (2.5.4.3), tal cual; en persona moral va en O pero sale del CN    |
+| RFC                    | `x500UniqueIdentifier` (2.5.4.45) antes de la primera `/`, sin espacios a los lados |
+| RFC del representante  | `x500UniqueIdentifier` después de la `/` (si no hay `/`, no hay representante) |
+| CURP                   | `serialNumber` (2.5.4.5) antes de la `/`, sin espacios                |
+| CURP del representante | `serialNumber` después de la `/`                                      |
+
+Con la e.firma de una persona moral (`EKU9003173C9 / CACX7605101P8`, `serialNumber` =
+` / XEXX010101HNEXXXA4`) Certifica da RFC `EKU9003173C9`, CURP vacía y representante
+`CACX7605101P8` / `XEXX010101HNEXXXA4`; con eso arma el subject de siempre (sección `.req`).
+
 ### Lo que valida Certifica de la e.firma
 
 Solo que la contraseña abra la llave (`ERR_M07`: «La contraseña de la clave privada que ingresó

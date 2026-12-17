@@ -25,13 +25,12 @@ estáticos por el nginx del droplet, igual que la página personal.
 ## Alcance v1
 El formato exacto está en **`docs/formato-sat.md`** (sacado del bytecode de Certifica 4.10).
 
-1. Formulario: RFC (13 física / 12 moral), CURP, nombre/denominación/razón social,
-   representante legal opcional (RFC y CURP; obligatorio en la práctica para persona moral),
-   nombre de la sucursal/unidad (máx. 64), contraseña de la llave (8–256 caracteres,
-   **solo ASCII**, con confirmación y medidor). Correo: Certifica lo pide pero no va en el
-   `.req` del CSD; no pedirlo si la referencia lo confirma. Validar RFC y CURP (incluido el
-   dígito verificador) antes de generar. Persona moral entra en v1: solo cambia CN→O y el
-   armado de RFC/CURP con el representante.
+1. Formulario: e.firma (`.cer`, `.key`, contraseña), nombre de la sucursal/unidad (máx. 64)
+   y contraseña de la llave (8–256 caracteres, **solo ASCII**, con confirmación y medidor).
+   **Nombre, RFC, CURP y representante no se escriben: salen del `.cer` de la e.firma**, como
+   en Certifica; CertiSAT rechaza el `.sdg` si no coinciden («datos diferentes del certificado
+   que lo ensobreta»). Se muestran en cuanto se elige el `.cer`. Persona física o moral se
+   deduce del RFC (12 = moral). Ver `docs/formato-sat.md`.
 2. Generar par RSA 2048 con WebCrypto (`RSASSA-PKCS1-v1_5`, extractable).
 3. Exportar `.key`: PKCS#8 `EncryptedPrivateKeyInfo` DER, PBES2 + PBKDF2-HMAC-SHA1
    (2048 iteraciones, sal de 8 bytes) + **DES-EDE3-CBC**. WebCrypto no tiene 3DES: PBKDF2
@@ -153,7 +152,9 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
    `test/deploy.test.ts` amarra la CSP de nginx a la de `vite.config.ts`.
 6. **Validación real** (checklist de abajo) y luego difundir. En la primera prueba real
    (2026-12-16) salió que CertiSAT pide un `.sdg`, no el `.req`: se agregó la firma con la
-   e.firma (`.sdg` con la misma forma que el de Certifica; OpenSSL lo verifica).
+   e.firma (`.sdg` con la misma forma que el de Certifica; OpenSSL lo verifica). En la
+   segunda, CertiSAT lo rechazó por «datos diferentes del certificado que lo ensobreta»: los
+   datos se pedían a mano; ahora salen de la e.firma, como en Certifica.
 
 ## Validación antes de difundir
 - [x] El `.key` abre con `openssl pkcs8 -inform DER -in x.key` usando la contraseña (test/openssl.test.ts).

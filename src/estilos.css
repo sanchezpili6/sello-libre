@@ -517,6 +517,45 @@ input[aria-invalid="true"] {
   color: var(--tenue);
 }
 
+.titular {
+  border: 1px solid var(--borde);
+  border-left: 5px solid var(--acento);
+  background: var(--acento-suave);
+  border-radius: var(--radio-chico);
+  padding: 0.9rem 1.1rem;
+  margin-bottom: 1.5rem;
+}
+.titular h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1.05rem;
+}
+.titular .ayuda {
+  margin: 0 0 0.6rem;
+}
+.titular dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1rem;
+  margin: 0;
+}
+.titular dt {
+  color: var(--tenue);
+}
+.titular dd {
+  margin: 0;
+  font-weight: 600;
+  word-break: break-word;
+}
+@media (max-width: 30rem) {
+  .titular dl {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .titular dd {
+    margin-bottom: 0.4rem;
+  }
+}
+
 .importante {
   border: 1px solid var(--aviso-borde);
   border-left-width: 5px;

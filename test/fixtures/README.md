@@ -37,6 +37,28 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/ef.pem -days 1460 -sha256
 openssl pkcs8 -topk8 -in /tmp/ef.pem -v2 des3 -v2prf hmacWithSHA1 -iter 2048 -outform DER -out test/fixtures/efirma.key -passout pass:12345678a
 ```
 
+`efirma-moral.cer` / `.key` son la e.firma inventada de una persona moral (misma contraseña),
+con los datos como los pone el SAT: `x500UniqueIdentifier=EKU9003173C9 / CACX7605101P8` y
+`serialNumber= / XEXX010101HNEXXXA4`:
+
+```bash
+openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/efm.pem -days 1460 -sha256 -subj "/CN=ESCUELA KEMPER URGATE SA DE CV/name=ESCUELA KEMPER URGATE SA DE CV/O=ESCUELA KEMPER URGATE SA DE CV/C=MX/emailAddress=prueba@example.com/x500UniqueIdentifier=EKU9003173C9 \/ CACX7605101P8/serialNumber= \/ XEXX010101HNEXXXA4" -outform DER -out test/fixtures/efirma-moral.cer
+```
+
+```bash
+openssl pkcs8 -topk8 -in /tmp/efm.pem -v2 des3 -v2prf hmacWithSHA1 -iter 2048 -outform DER -out test/fixtures/efirma-moral.key -passout pass:12345678a
+```
+
+Qué datos saca Certifica de cada e.firma (lo que comparan las pruebas de `generar.test.ts`):
+
+```bash
+javac -d /tmp/ref tools/referencia/DatosEfirma.java
+```
+
+```bash
+java -cp "/tmp/ref:reference/Certifica.jar" DatosEfirma test/fixtures/efirma.cer test/fixtures/efirma-moral.cer
+```
+
 ```bash
 javac -d /tmp/ref tools/referencia/GenerarSobre.java
 ```

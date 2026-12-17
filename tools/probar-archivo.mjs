@@ -1,6 +1,6 @@
 // Prueba de punta a punta de la copia descargable: abre dist/sello-libre.html como file://
-// en Chrome sin ventana, genera un CSD de persona moral (firmado con la e.firma de prueba
-// del representante) y comprueba que no hubo
+// en Chrome sin ventana, genera un CSD de persona moral con la e.firma de prueba de la
+// empresa y comprueba que no hubo
 // peticiones de red ni mensajes en la consola (p. ej. violaciones de CSP).
 //
 // Uso:  npm run build && node tools/probar-archivo.mjs
@@ -68,7 +68,7 @@ try {
   // La e.firma de prueba (test/fixtures): el navegador la lee como si la eligiera una persona.
   await cdp("DOM.enable");
   const { root } = await cdp("DOM.getDocument");
-  for (const [sel, nombre] of [["#efirma-cer", "efirma.cer"], ["#efirma-key", "efirma.key"]]) {
+  for (const [sel, nombre] of [["#efirma-cer", "efirma-moral.cer"], ["#efirma-key", "efirma-moral.key"]]) {
     const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector: sel });
     await cdp("DOM.setFileInputFiles", { nodeId, files: [fileURLToPath(new URL(`../test/fixtures/${nombre}`, import.meta.url))] });
   }
@@ -80,18 +80,15 @@ try {
     expression: `(async () => {
       const f = document.querySelector('#formulario');
       const set = (n, v) => { f.elements.namedItem(n).value = v; };
-      const moral = document.querySelector('input[value=moral]');
-      moral.checked = true; moral.dispatchEvent(new Event('change', { bubbles: true }));
-      set('rfc', 'EKU9003173C9');
-      set('rfcRepresentante', 'CACX7605101P8'); set('curpRepresentante', 'XEXX010101HNEXXXA4');
-      set('nombre', 'ESCUELA KEMPER URGATE SA DE CV'); set('sucursal', 'Archivo local');
+      set('sucursal', 'Archivo local');
       set('contrasena', 'tres tristes tigres 42'); set('confirmacion', 'tres tristes tigres 42');
       set('efirmaContrasena', '12345678a');
       f.elements.namedItem('entendido').checked = true;
       document.querySelector('#boton-generar').click();
       for (let i = 0; i < 100 && document.querySelector('#resultado').hidden; i++) await new Promise(r => setTimeout(r, 100));
       return { protocolo: location.protocol, generado: !document.querySelector('#resultado').hidden,
-               sdg: document.querySelector('#nombre-sdg').textContent, estado: document.querySelector('#estado').textContent };
+               sdg: document.querySelector('#nombre-sdg').textContent,
+               titular: document.querySelector('#titular-datos').textContent, estado: document.querySelector('#estado').textContent };
     })()`,
   });
   ws.close();

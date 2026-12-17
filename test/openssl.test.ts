@@ -60,13 +60,6 @@ describe.skipIf(!hayOpenssl())("openssl", () => {
 
   it("verifica la firma del .sdg con el .cer de la e.firma y saca el mismo .req", async () => {
     const r = await generarCSD({
-      tipo: "fisica",
-      rfc: "CACX7605101P8",
-      curp: "XEXX010101HNEXXXA4",
-      conRepresentante: false,
-      rfcRepresentante: "",
-      curpRepresentante: "",
-      nombre: "MARÍA PRUEBA ÑANDÚ",
       sucursal: "Matriz Coyoacán",
       contrasena: "tres tristes tigres 42",
       confirmacion: "tres tristes tigres 42",
@@ -97,5 +90,23 @@ describe.skipIf(!hayOpenssl())("openssl", () => {
 
     const req = execFileSync("unzip", ["-p", zip], { maxBuffer: 1 << 20 });
     expect(new Uint8Array(req)).toEqual(r.req);
+
+    // Lo que revisa CertiSAT («datos diferentes del certificado que lo ensobreta»): RFC,
+    // CURP y nombre del .req idénticos a los del certificado de la e.firma.
+    const reqFile = join(dir, "dentro.req");
+    writeFileSync(reqFile, req);
+    const atributos = (texto: string) =>
+      Object.fromEntries(
+        texto
+          .replace(/^subject=/, "")
+          .trim()
+          .split(/,(?=[A-Za-z0-9.]+=)/)
+          .map((par) => par.split("=") as [string, string])
+          .filter(([k]) => ["x500UniqueIdentifier", "serialNumber", "CN"].includes(k)),
+      );
+    const opciones = ["-noout", "-subject", "-nameopt", "RFC2253,-esc_msb"];
+    expect(atributos(openssl("req", "-inform", "DER", "-in", reqFile, ...opciones))).toEqual(
+      atributos(openssl("x509", "-inform", "DER", "-in", fixture("efirma.cer"), ...opciones)),
+    );
   });
 });

@@ -1,6 +1,7 @@
 // Conecta la página con la lógica. Nada de lo que se escribe aquí se guarda ni se envía.
 
-import { contextoContrasena, ErrorCampo, generarCSD, usaRepresentante, validarSolicitud, type ArchivosCSD, type Campo, type Solicitud } from "./generar";
+import { contextoContrasena, ErrorCampo, generarCSD, validarSolicitud, type ArchivosCSD, type Campo, type Solicitud } from "./generar";
+import { ErrorEfirma, leerEfirmaCer, type Titular } from "./crypto/efirma";
 import { verificarParCerKey } from "./crypto/verificar";
 import { MAX_SUCURSAL } from "./sat/subject";
 import { medirFuerza } from "./ui/fuerza";
@@ -13,22 +14,13 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
 
 const form = $<HTMLFormElement>("#formulario");
 const campo = (nombre: string) => form.elements.namedItem(nombre) as HTMLInputElement;
-const CAMPOS: Campo[] = [
-  "rfc",
-  "curp",
-  "rfcRepresentante",
-  "curpRepresentante",
-  "nombre",
-  "sucursal",
-  "contrasena",
-  "confirmacion",
-  "efirmaCer",
-  "efirmaKey",
-  "efirmaContrasena",
-];
+const CAMPOS: Campo[] = ["efirmaCer", "efirmaKey", "efirmaContrasena", "sucursal", "contrasena", "confirmacion"];
 
 // Los archivos de la e.firma se leen al elegirlos (leer() tiene que ser síncrona).
 const efirma: { efirmaCer: Uint8Array | null; efirmaKey: Uint8Array | null } = { efirmaCer: null, efirmaKey: null };
+/** Datos del sello leídos del .cer de la e.firma (null si no hay .cer o no sirve). */
+let titular: Titular | null = null;
+let errorCer: string | undefined;
 
 function olvidarEfirma() {
   efirma.efirmaCer?.fill(0);
@@ -37,17 +29,12 @@ function olvidarEfirma() {
   campo("efirmaCer").value = "";
   campo("efirmaKey").value = "";
   campo("efirmaContrasena").value = "";
+  mostrarTitular(null);
+  errorCer = undefined;
 }
 
 function leer(): Solicitud {
   return {
-    tipo: (form.elements.namedItem("tipo") as RadioNodeList).value === "moral" ? "moral" : "fisica",
-    rfc: campo("rfc").value,
-    curp: campo("curp").value,
-    conRepresentante: campo("conRepresentante").checked,
-    rfcRepresentante: campo("rfcRepresentante").value,
-    curpRepresentante: campo("curpRepresentante").value,
-    nombre: campo("nombre").value,
     sucursal: campo("sucursal").value,
     contrasena: campo("contrasena").value,
     confirmacion: campo("confirmacion").value,
@@ -57,15 +44,40 @@ function leer(): Solicitud {
   };
 }
 
-// --- Campos que dependen del tipo de persona -------------------------------
+// --- Datos del sello, tomados de la e.firma ----------------------------------
 
-function actualizarVisibilidad() {
-  const s = leer();
-  for (const el of form.querySelectorAll<HTMLElement>("[data-solo]")) el.hidden = el.dataset.solo !== s.tipo;
-  $("#representante").hidden = !usaRepresentante(s);
-  $("#nombre-etiqueta").textContent = s.tipo === "moral" ? "Denominación o razón social" : "Nombre completo";
-  $("#datos-titulo").textContent = s.tipo === "moral" ? "Datos de la persona moral" : "Tus datos";
-  campo("rfc").maxLength = s.tipo === "moral" ? 12 : 13;
+function mostrarTitular(t: Titular | null) {
+  titular = t;
+  $("#titular").hidden = !t;
+  if (!t) return $("#titular-datos").replaceChildren();
+  const filas: [string, string | undefined][] = [
+    [t.tipo === "moral" ? "Denominación o razón social" : "Nombre", t.nombre],
+    ["RFC", t.rfc],
+    ["CURP", t.curp || undefined],
+    ["RFC del representante legal", t.rfcRepresentante],
+    ["CURP del representante legal", t.curpRepresentante],
+  ];
+  const nodos: HTMLElement[] = [];
+  for (const [k, v] of filas) {
+    if (!v) continue;
+    const dt = document.createElement("dt");
+    dt.textContent = k;
+    const dd = document.createElement("dd");
+    dd.textContent = v;
+    nodos.push(dt, dd);
+  }
+  $("#titular-datos").replaceChildren(...nodos);
+}
+
+function leerCer() {
+  errorCer = undefined;
+  if (!efirma.efirmaCer) return mostrarTitular(null);
+  try {
+    mostrarTitular(leerEfirmaCer(efirma.efirmaCer).titular);
+  } catch (e) {
+    mostrarTitular(null);
+    errorCer = e instanceof ErrorEfirma ? e.message : (e as Error).message;
+  }
 }
 
 // --- Errores ---------------------------------------------------------------
@@ -83,7 +95,8 @@ function mostrarError(nombre: string, mensaje: string | undefined) {
 }
 
 function validarVisibles(todos: boolean) {
-  const errores = validarSolicitud(leer());
+  const errores = validarSolicitud(leer(), titular ?? undefined);
+  if (errorCer) errores.efirmaCer = errorCer;
   for (const c of CAMPOS) mostrarError(c, todos || tocados.has(c) ? errores[c] : undefined);
   return errores;
 }
@@ -99,7 +112,7 @@ function actualizarFuerza() {
     $(".fuerza-consejos").replaceChildren();
     return;
   }
-  const f = medirFuerza(s.contrasena, contextoContrasena(s));
+  const f = medirFuerza(s.contrasena, contextoContrasena(titular ?? undefined));
   caja.dataset.nivel = String(f.nivel);
   $(".fuerza-etiqueta").textContent = `Seguridad: ${f.etiqueta}`;
   $(".fuerza-consejos").replaceChildren(
@@ -137,11 +150,11 @@ form.addEventListener("change", async (ev) => {
     efirma[nombre]?.fill(0);
     const archivo = t.files?.[0];
     efirma[nombre] = archivo ? new Uint8Array(await archivo.arrayBuffer()) : null;
+    if (nombre === "efirmaCer") {
+      leerCer();
+      actualizarFuerza();
+    }
     tocados.add(nombre);
-    validarVisibles(false);
-  }
-  if (t.name === "tipo" || t.name === "conRepresentante") {
-    actualizarVisibilidad();
     validarVisibles(false);
   }
   if (t.name === "entendido" && t.checked) mostrarError("entendido", undefined);
@@ -150,7 +163,7 @@ form.addEventListener("change", async (ev) => {
 form.addEventListener("input", (ev) => {
   const t = ev.target as HTMLInputElement;
   if (t.name === "sucursal") actualizarContador();
-  if (["contrasena", "rfc", "curp", "nombre", "rfcRepresentante", "curpRepresentante"].includes(t.name)) actualizarFuerza();
+  if (t.name === "contrasena") actualizarFuerza();
   // Mientras corrige un campo con error, revalidar en vivo.
   if (tocados.has(t.name) || (t.name === "confirmacion" && tocados.has("contrasena"))) validarVisibles(false);
 });
@@ -258,7 +271,6 @@ $("#otro").addEventListener("click", () => {
   olvidarArchivos();
   $("#resultado").hidden = true;
   form.hidden = false;
-  // Se conservan RFC, CURP y nombre para generar el sello de otra sucursal.
   campo("sucursal").value = "";
   campo("entendido").checked = false;
   tocados.delete("sucursal");
@@ -354,5 +366,4 @@ if (!window.isSecureContext || !globalThis.crypto?.subtle) {
 
 // --- Inicio ------------------------------------------------------------------
 
-actualizarVisibilidad();
 actualizarContador();

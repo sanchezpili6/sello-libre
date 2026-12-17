@@ -1,25 +1,19 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ErrorCampo, generarCSD, validarSolicitud, type Solicitud } from "../src/generar";
+import { leerEfirmaCer } from "../src/crypto/efirma";
 import { descifrarLlavePrivada } from "../src/crypto/pkcs8";
 import { verificarRequerimiento } from "../src/crypto/csr";
-import { forma } from "./forma-asn1";
+import { forma, type Nodo } from "./forma-asn1";
 import { leerZip, zipDe } from "./sdg";
 
 const fixture = (nombre: string) => new Uint8Array(readFileSync(new URL(`fixtures/${nombre}`, import.meta.url)));
 
+// e.firmas de prueba (test/fixtures/README.md), contraseña 12345678a.
 const FISICA: Solicitud = {
-  tipo: "fisica",
-  rfc: "CACX7605101P8",
-  curp: "XEXX010101HNEXXXA4",
-  conRepresentante: false,
-  rfcRepresentante: "",
-  curpRepresentante: "",
-  nombre: "MARÍA PRUEBA ÑANDÚ",
   sucursal: "Matriz Coyoacán",
   contrasena: "tres tristes tigres 42",
   confirmacion: "tres tristes tigres 42",
-  // e.firma de prueba (test/fixtures/README.md): RFC CACX7605101P8.
   efirmaCer: fixture("efirma.cer"),
   efirmaKey: fixture("efirma.key"),
   efirmaContrasena: "12345678a",
@@ -27,64 +21,65 @@ const FISICA: Solicitud = {
 
 const MORAL: Solicitud = {
   ...FISICA,
-  tipo: "moral",
-  rfc: "EKU9003173C9",
-  curp: "",
-  conRepresentante: true,
-  rfcRepresentante: "CACX7605101P8",
-  curpRepresentante: "XEXX010101HNEXXXA4",
-  nombre: "ESCUELA KEMPER URGATE SA DE CV",
+  sucursal: "Sucursal Ñuñoa",
+  efirmaCer: fixture("efirma-moral.cer"),
+  efirmaKey: fixture("efirma-moral.key"),
 };
+
+/** Atributos del subject de un .req: [[oid, valor], …] en orden. */
+function subject(req: Uint8Array): [string, string | undefined][] {
+  const rdns = forma(req).hijos![0]!.hijos![1]!.hijos!;
+  return rdns.map((rdn: Nodo) => {
+    const [oid, valor] = rdn.hijos![0]!.hijos!;
+    return [oid!.valor!, valor!.valor];
+  });
+}
+
+describe("datos del sello desde la e.firma (como mx.sat.gob.f.e de Certifica)", () => {
+  // Lo mismo que devuelve Certifica con estos .cer (ver docs/formato-sat.md).
+  it("persona física: CN, RFC y CURP", () => {
+    expect(leerEfirmaCer(fixture("efirma.cer")).titular).toEqual({
+      tipo: "fisica",
+      nombre: "MARIA PRUEBA NANDU",
+      rfc: "CACX7605101P8",
+      curp: "XEXX010101HNEXXXA4",
+    });
+  });
+
+  it("persona moral: RFC y CURP del representante después de la /", () => {
+    expect(leerEfirmaCer(fixture("efirma-moral.cer")).titular).toEqual({
+      tipo: "moral",
+      nombre: "ESCUELA KEMPER URGATE SA DE CV",
+      rfc: "EKU9003173C9",
+      curp: "",
+      rfcRepresentante: "CACX7605101P8",
+      curpRepresentante: "XEXX010101HNEXXXA4",
+    });
+  });
+});
 
 describe("validarSolicitud", () => {
   it("sin errores para datos correctos", () => {
     expect(validarSolicitud(FISICA)).toEqual({});
-    expect(validarSolicitud(MORAL)).toEqual({});
   });
 
   it("marca cada campo vacío", () => {
-    const e = validarSolicitud({ ...FISICA, rfc: "", curp: "", nombre: " ", sucursal: "", contrasena: "", confirmacion: "" });
-    expect(Object.keys(e).sort()).toEqual(["contrasena", "curp", "nombre", "rfc", "sucursal"]);
-  });
-
-  it("RFC de persona moral con tipo física", () => {
-    expect(validarSolicitud({ ...FISICA, rfc: "EKU9003173C9" }).rfc).toMatch(/persona moral/);
-  });
-
-  it("RFC de persona física con tipo moral", () => {
-    expect(validarSolicitud({ ...MORAL, rfc: "CACX7605101P8" }).rfc).toMatch(/persona física/);
-  });
-
-  it("persona moral exige representante legal", () => {
-    const e = validarSolicitud({ ...MORAL, conRepresentante: false, rfcRepresentante: "", curpRepresentante: "" });
-    expect(e.rfcRepresentante).toBeDefined();
-    expect(e.curpRepresentante).toBeDefined();
-  });
-
-  it("el representante legal es una persona física", () => {
-    expect(validarSolicitud({ ...MORAL, rfcRepresentante: "EKU9003173C9" }).rfcRepresentante).toMatch(/persona física/);
-  });
-
-  it("ignora el representante si la persona física no lo marcó", () => {
-    expect(validarSolicitud({ ...FISICA, rfcRepresentante: "basura" })).toEqual({});
+    const e = validarSolicitud({ sucursal: "", contrasena: "", confirmacion: "", efirmaCer: null, efirmaKey: new Uint8Array(), efirmaContrasena: "" });
+    expect(Object.keys(e).sort()).toEqual(["contrasena", "efirmaCer", "efirmaContrasena", "efirmaKey", "sucursal"]);
   });
 
   it("las contraseñas deben coincidir", () => {
     expect(validarSolicitud({ ...FISICA, confirmacion: "otra cosa 1234" }).confirmacion).toMatch(/no coinciden/);
   });
 
-  it("rechaza una contraseña que contiene el RFC", () => {
+  it("rechaza una contraseña con el RFC de la e.firma", () => {
     const c = "CACX7605101P8!";
-    expect(validarSolicitud({ ...FISICA, contrasena: c, confirmacion: c }).contrasena).toMatch(/fácil de adivinar/);
+    const titular = leerEfirmaCer(fixture("efirma.cer")).titular;
+    expect(validarSolicitud({ ...FISICA, contrasena: c, confirmacion: c }, titular).contrasena).toMatch(/fácil de adivinar/);
   });
 
   it("sucursal de más de 64 caracteres", () => {
     expect(validarSolicitud({ ...FISICA, sucursal: "x".repeat(65) }).sucursal).toMatch(/64/);
-  });
-
-  it("pide los tres datos de la e.firma", () => {
-    const e = validarSolicitud({ ...FISICA, efirmaCer: null, efirmaKey: new Uint8Array(), efirmaContrasena: "" });
-    expect(Object.keys(e).sort()).toEqual(["efirmaCer", "efirmaContrasena", "efirmaKey"]);
   });
 
   it("la contraseña del CSD no puede ser la de la e.firma", () => {
@@ -105,14 +100,29 @@ describe("generarCSD", () => {
     expect(await verificarRequerimiento(r.req, n)).toBe(true);
   });
 
-  it("normaliza RFC y CURP en minúsculas", async () => {
-    const r = await generarCSD({ ...MORAL, rfc: "eku9003173c9", rfcRepresentante: " cacx7605101p8" });
-    const subject = forma(r.req).hijos![0]!.hijos![1]!;
-    expect(subject.hijos![0]!.hijos![0]!.hijos![1]!.valor).toBe("EKU9003173C9 / CACX7605101P8");
+  it("persona física: el .req lleva exactamente los datos de la e.firma", async () => {
+    const r = await generarCSD(FISICA);
+    expect(subject(r.req)).toEqual([
+      ["2.5.4.45", "CACX7605101P8"],
+      ["2.5.4.5", "XEXX010101HNEXXXA4"],
+      ["2.5.4.3", "MARIA PRUEBA NANDU"],
+      ["2.5.4.11", "Matriz Coyoacán"],
+    ]);
+  });
+
+  it("persona moral: RFC / RFC del representante, ' / CURP' y O = CN de la e.firma", async () => {
+    const r = await generarCSD(MORAL);
+    expect(subject(r.req)).toEqual([
+      ["2.5.4.45", "EKU9003173C9 / CACX7605101P8"],
+      ["2.5.4.5", " / XEXX010101HNEXXXA4"],
+      ["2.5.4.10", "ESCUELA KEMPER URGATE SA DE CV"],
+      ["2.5.4.11", "Sucursal Ñuñoa"],
+    ]);
+    expect(r.nombreSdg).toBe("CSD_EKU9003173C9_Sucursal_Nunoa.sdg");
   });
 
   it("no genera nada si hay errores", async () => {
-    await expect(generarCSD({ ...FISICA, curp: "" })).rejects.toThrow(/CURP/);
+    await expect(generarCSD({ ...FISICA, sucursal: "" })).rejects.toThrow(/sucursal/);
   });
 
   it("el .sdg lleva el .req en un ZIP con el nombre que usa Certifica", async () => {
@@ -125,16 +135,11 @@ describe("generarCSD", () => {
     expect(entradas[0]!.datos).toEqual(r.req);
   });
 
-  it("acepta la e.firma del representante legal (persona moral)", async () => {
-    // La e.firma de prueba es de CACX7605101P8, el representante de MORAL.
-    await expect(generarCSD(MORAL)).resolves.toMatchObject({ nombreSdg: expect.stringMatching(/\.sdg$/) });
-  });
-
-  it("rechaza una e.firma de otro RFC", async () => {
-    const otro = { ...FISICA, rfc: "GOMA800101AB6", curp: "XEXX010101MNEXXXA4" };
-    const e = await generarCSD(otro).catch((x: unknown) => x);
+  it("rechaza una contraseña con datos de la e.firma aunque el formulario no los tenga", async () => {
+    const c = "CACX7605101P8!";
+    const e = await generarCSD({ ...FISICA, contrasena: c, confirmacion: c }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ErrorCampo);
-    expect(e).toMatchObject({ campo: "efirmaCer", message: expect.stringMatching(/CACX7605101P8.*GOMA800101AB6/) });
+    expect(e).toMatchObject({ campo: "contrasena" });
   });
 
   it("los errores de la e.firma dicen en qué campo van", async () => {

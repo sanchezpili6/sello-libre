@@ -86,7 +86,6 @@
             Necesitas tu <strong>e.firma vigente</strong>: su .cer, su .key y su contraseña. Con ella se firma la solicitud,
             igual que en Certifica. Se usa aquí, en tu navegador, y no se guarda ni se envía.
           </li>
-          <li>Ten a la mano tu RFC, tu CURP y tu nombre tal como aparecen en tu Constancia de Situación Fiscal.</li>
         </ul>
       </section>
 
@@ -95,59 +94,38 @@
 
         <form id="formulario" method="dialog" novalidate>
           <fieldset>
-            <legend>¿Para quién es el sello?</legend>
-            <div class="opciones">
-              <label class="opcion"><input type="radio" name="tipo" value="fisica" checked /> Persona física</label>
-              <label class="opcion"><input type="radio" name="tipo" value="moral" /> Persona moral (empresa, asociación)</label>
+            <legend>Tu e.firma (antes FIEL)</legend>
+            <p class="ayuda ayuda-bloque">
+              De ella salen tu nombre, RFC y CURP, y con ella se firma la solicitud (.sdg), igual que en Certifica. Es la de
+              quien tramita: la tuya o, si es persona moral, la de la empresa. Se usa solo aquí y se borra en cuanto terminas.
+            </p>
+            <div class="dos-columnas">
+              <div class="campo">
+                <label for="efirma-cer">Certificado (.cer)</label>
+                <input type="file" id="efirma-cer" name="efirmaCer" accept=".cer,.crt,.pem" aria-describedby="efirmaCer-error" />
+                <p class="error" id="efirmaCer-error" hidden></p>
+              </div>
+              <div class="campo">
+                <label for="efirma-key">Llave privada (.key)</label>
+                <input type="file" id="efirma-key" name="efirmaKey" accept=".key" aria-describedby="efirmaKey-error" />
+                <p class="error" id="efirmaKey-error" hidden></p>
+              </div>
+            </div>
+            <div class="campo">
+              <label for="efirma-contrasena">Contraseña de tu e.firma</label>
+              <div class="con-boton">
+                <input id="efirma-contrasena" name="efirmaContrasena" type="password" autocomplete="off" spellcheck="false" aria-describedby="efirmaContrasena-error" />
+                <button type="button" class="secundario mostrar" data-mostrar="efirma-contrasena" aria-pressed="false">Mostrar</button>
+              </div>
+              <p class="error" id="efirmaContrasena-error" hidden></p>
             </div>
           </fieldset>
 
-          <fieldset>
-            <legend id="datos-titulo">Tus datos</legend>
-
-            <div class="campo">
-              <label for="rfc">RFC</label>
-              <input id="rfc" name="rfc" class="clave" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="13" aria-describedby="rfc-ayuda rfc-error" />
-              <p class="ayuda" id="rfc-ayuda">13 caracteres para persona física, 12 para persona moral.</p>
-              <p class="error" id="rfc-error" hidden></p>
-            </div>
-
-            <div class="campo" data-solo="fisica">
-              <label for="curp">CURP</label>
-              <input id="curp" name="curp" class="clave" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="18" aria-describedby="curp-error" />
-              <p class="error" id="curp-error" hidden></p>
-            </div>
-
-            <div class="campo">
-              <label for="nombre" id="nombre-etiqueta">Nombre completo</label>
-              <input id="nombre" name="nombre" autocomplete="off" spellcheck="false" aria-describedby="nombre-ayuda nombre-error" />
-              <p class="ayuda" id="nombre-ayuda">Como aparece en tu Constancia de Situación Fiscal.</p>
-              <p class="error" id="nombre-error" hidden></p>
-            </div>
-
-            <div class="campo" data-solo="fisica">
-              <label class="casilla">
-                <input type="checkbox" id="con-representante" name="conRepresentante" />
-                Lo tramita un representante legal
-              </label>
-              <p class="ayuda">Solo para menores de edad, personas con incapacidad declarada o sucesiones con albacea.</p>
-            </div>
-          </fieldset>
-
-          <fieldset id="representante" hidden>
-            <legend>Representante legal</legend>
-            <p class="ayuda" data-solo="moral">Para persona moral siempre se piden los datos del representante legal.</p>
-            <div class="campo">
-              <label for="rfc-representante">RFC del representante legal</label>
-              <input id="rfc-representante" name="rfcRepresentante" class="clave" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="13" aria-describedby="rfcRepresentante-error" />
-              <p class="error" id="rfcRepresentante-error" hidden></p>
-            </div>
-            <div class="campo">
-              <label for="curp-representante">CURP del representante legal</label>
-              <input id="curp-representante" name="curpRepresentante" class="clave" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="18" aria-describedby="curpRepresentante-error" />
-              <p class="error" id="curpRepresentante-error" hidden></p>
-            </div>
-          </fieldset>
+          <section class="titular" id="titular" aria-live="polite" hidden>
+            <h3>Así irá tu sello</h3>
+            <p class="ayuda">Datos tomados de tu e.firma. El SAT exige que sean idénticos, por eso no se pueden cambiar.</p>
+            <dl id="titular-datos"></dl>
+          </section>
 
           <fieldset>
             <legend>El sello</legend>
@@ -182,34 +160,6 @@
               <label for="confirmacion">Escribe la contraseña otra vez</label>
               <input id="confirmacion" name="confirmacion" type="password" autocomplete="new-password" spellcheck="false" maxlength="256" aria-describedby="confirmacion-error" />
               <p class="error" id="confirmacion-error" hidden></p>
-            </div>
-          </fieldset>
-
-          <fieldset>
-            <legend>Tu e.firma (antes FIEL)</legend>
-            <p class="ayuda ayuda-bloque">
-              Con ella se firma la solicitud (.sdg) que subes al SAT. Es la de quien tramita: la tuya o, si es persona moral,
-              la de la empresa. Se usa solo aquí y se borra en cuanto terminas.
-            </p>
-            <div class="dos-columnas">
-              <div class="campo">
-                <label for="efirma-cer">Certificado (.cer)</label>
-                <input type="file" id="efirma-cer" name="efirmaCer" accept=".cer,.crt,.pem" aria-describedby="efirmaCer-error" />
-                <p class="error" id="efirmaCer-error" hidden></p>
-              </div>
-              <div class="campo">
-                <label for="efirma-key">Llave privada (.key)</label>
-                <input type="file" id="efirma-key" name="efirmaKey" accept=".key" aria-describedby="efirmaKey-error" />
-                <p class="error" id="efirmaKey-error" hidden></p>
-              </div>
-            </div>
-            <div class="campo">
-              <label for="efirma-contrasena">Contraseña de tu e.firma</label>
-              <div class="con-boton">
-                <input id="efirma-contrasena" name="efirmaContrasena" type="password" autocomplete="off" spellcheck="false" aria-describedby="efirmaContrasena-error" />
-                <button type="button" class="secundario mostrar" data-mostrar="efirma-contrasena" aria-pressed="false">Mostrar</button>
-              </div>
-              <p class="error" id="efirmaContrasena-error" hidden></p>
             </div>
           </fieldset>
 
@@ -307,8 +257,10 @@
         <details>
           <summary>¿Por qué me pide mi e.firma?</summary>
           <p>
-            El SAT solo acepta la solicitud firmada con la e.firma de quien tramita: Certifica también la pide. La firma se hace
-            aquí, en tu navegador, sin conexión. Tu e.firma no se guarda ni se envía, y se borra de la página en cuanto terminas.
+            El SAT solo acepta la solicitud firmada con la e.firma de quien tramita, y revisa que el nombre, el RFC y la CURP
+            del sello sean idénticos a los de esa e.firma. Por eso, igual que Certifica, esta página los copia de tu e.firma en
+            lugar de pedirte que los escribas. La firma se hace aquí, en tu navegador, sin conexión. Tu e.firma no se guarda ni
+            se envía, y se borra de la página en cuanto terminas.
           </p>
         </details>
         <details>
