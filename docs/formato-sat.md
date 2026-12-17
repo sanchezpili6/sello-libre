@@ -136,6 +136,66 @@ de la llave**; es un valor fijo derivado del RFC. Se replica tal cual.
 
 Sin extensiones (`extensionRequest`).
 
+## `.sdg` (solicitud ensobretada): lo que se sube a CertiSAT
+
+**CertiSAT no recibe el `.req`.** Pide el `.sdg`, y Certifica nunca guarda el `.req` del CSD
+suelto: escribe solo `CSD_….key` y `CSD_….sdg`. (El `.req` suelto es el de la e.firma, no el del
+CSD.) Para armar el `.sdg`, Certifica pide la e.firma del contribuyente: `.cer`, `.key` y su
+contraseña (pantalla `mx.sat.gob.a.c`, acción `siguiente_firmar`).
+
+Clases: `mx.a.a.a.i` (CSolicitudSellos) arma el ZIP y llama a `mx.a.a.a.b` (CEnsobretado) →
+`mx.a.a.a.a.d` modo 19 → `mx.a.a.a.a.a.c`, que usa `CMSSignedDataStreamGenerator` de
+BouncyCastle con `addSigner(llave, cert, DIGEST_SHA1)` y `open(out, true)` (contenido adentro).
+Referencia: `test/fixtures/fisica.sdg`, generado con `tools/referencia/GenerarSobre.java`.
+
+### Contenido: un ZIP
+
+`java.util.zip.ZipOutputStream` con una entrada por requerimiento (Certifica permite varios):
+
+- Entrada **deflate** (método 8), versión 20, banderas `0x0808`: bit 3 (tamaños y CRC en un
+  descriptor de datos `PK\x07\x08` después de los datos; en el encabezado local van en cero) y
+  bit 11 (nombre en UTF-8). Hora y fecha DOS en hora local. Sin campos extra ni comentario.
+- Nombre de la entrada (`mx.sat.gob.b.f`):
+  `CSD_<sucursal>_<RFC>_<yyyyMMdd>_<HHmmss>s.req`. La sucursal pasa por `mx.sat.gob.f.m.e`
+  (quita acentos: `[ÀÁÂÃÄÅ]→A`, etc.) y los espacios se cambian por `_`. Ojo con la `s` antes
+  de `.req`: es literal.
+- El contenido de la entrada es el `.req` DER, idéntico al que se describe arriba.
+
+### Sobre: CMS SignedData en BER de longitud indefinida
+
+```
+ContentInfo (BER, longitud indefinida)
+  contentType     signedData (1.2.840.113549.1.7.2)
+  [0] SignedData (indefinida)
+    version       1
+    digestAlgorithms  SET { sha1, NULL }
+    encapContentInfo (indefinida)
+      eContentType  data (1.2.840.113549.1.7.1)
+      [0] (indefinida)
+        OCTET STRING construido (indefinido)
+          OCTET STRING  <el ZIP completo, un solo fragmento>
+    [0] certificates (indefinida)  el certificado de la e.firma, tal cual
+    signerInfos   SET {
+      SignerInfo
+        version   1
+        sid       IssuerAndSerialNumber del certificado de la e.firma
+        digestAlgorithm   sha1, NULL
+        [0] signedAttrs   contentType = data, signingTime (UTCTime), messageDigest = SHA-1(ZIP)
+        signatureAlgorithm  rsaEncryption, NULL
+        signature   RSA PKCS#1 v1.5 con SHA-1 sobre los signedAttrs (como SET, DER)
+    }
+```
+
+Sin CRLs. Los atributos firmados van en orden DER del SET (contentType, signingTime,
+messageDigest). `openssl cms -verify -noverify -inform DER` lo verifica y extrae el ZIP.
+
+### Lo que valida Certifica de la e.firma
+
+Solo que la contraseña abra la llave (`ERR_M07`: «La contraseña de la clave privada que ingresó
+no corresponde…») y que la llave corresponda al certificado (`ERR_M06`). No revisa el RFC, la
+vigencia ni que sea e.firma y no un CSD. Sello Libre revisa además las tres cosas, para avisar
+antes de que el SAT lo rechace.
+
 ## Otras cosas que hace Certifica y nosotros no
 
 - Genera varios CSD en una corrida (lista de sucursales, cada una con su contraseña).
@@ -145,7 +205,7 @@ Sin extensiones (`extensionRequest`).
 
 ## Pendiente (solo se puede con el SAT real)
 
-1. Que CertiSAT Web acepte un `.req` de Sello Libre (fase de validación).
+1. Que CertiSAT Web acepte un `.sdg` de Sello Libre (fase de validación).
 2. Que un PAC acepte el `.key` con sal e IV aleatorios.
 3. Si CertiSAT acepta un `.req` firmado con SHA-256 (opcional; por ahora SHA-1 como Certifica).
 4. Cómo se comportan los RFC con `Ñ` o `&` (PrintableString no los admite).

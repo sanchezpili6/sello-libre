@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { medirFuerza } from "../src/ui/fuerza";
-import { nombreArchivo } from "../src/ui/nombres";
+import { nombreArchivo, nombreEnZip } from "../src/ui/nombres";
 
 describe("medirFuerza", () => {
   it.each([
@@ -46,5 +46,16 @@ describe("nombreArchivo", () => {
     ["CACX7605101P8", "x".repeat(64), `CSD_CACX7605101P8_${"x".repeat(40)}`],
   ])("%j + %j → %s", (rfc, suc, esperado) => {
     expect(nombreArchivo(rfc, suc)).toBe(esperado);
+  });
+});
+
+describe("nombreEnZip (como Certifica)", () => {
+  const f = new Date(2026, 11, 16, 18, 30, 12);
+  it.each([
+    ["Matriz Coyoacán", "CSD_Matriz_Coyoacan_CACX7605101P8_20261216_183012s.req"],
+    ["Sucursal Ñuñoa", "CSD_Sucursal_Ñuñoa_CACX7605101P8_20261216_183012s.req"],
+    ["Plaza Çelik {} []", "CSD_Plaza_celik_______CACX7605101P8_20261216_183012s.req"],
+  ])("%s", (suc, esperado) => {
+    expect(nombreEnZip("cacx7605101p8", suc, f)).toBe(esperado);
   });
 });

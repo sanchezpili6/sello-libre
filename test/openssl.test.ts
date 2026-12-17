@@ -2,14 +2,18 @@
 // generamos se abre y se verifica. Se salta si no hay openssl en el PATH.
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { crearRequerimiento } from "../src/crypto/csr";
 import { exportarPkcs8, generarLlaves } from "../src/crypto/llaves";
 import { cifrarLlavePrivada } from "../src/crypto/pkcs8";
+import { generarCSD } from "../src/generar";
 import { armarSubject } from "../src/sat/subject";
+
+const fixture = (nombre: string) => fileURLToPath(new URL(`fixtures/${nombre}`, import.meta.url));
 
 function hayOpenssl(): boolean {
   try {
@@ -52,5 +56,43 @@ describe.skipIf(!hayOpenssl())("openssl", () => {
     expect(modulo(["rsa", "-in", pemFile, "-noout", "-modulus"])).toBe(
       modulo(["req", "-inform", "DER", "-in", req, "-noout", "-modulus"]),
     );
+  });
+
+  it("verifica la firma del .sdg con el .cer de la e.firma y saca el mismo .req", async () => {
+    const r = await generarCSD({
+      tipo: "fisica",
+      rfc: "CACX7605101P8",
+      curp: "XEXX010101HNEXXXA4",
+      conRepresentante: false,
+      rfcRepresentante: "",
+      curpRepresentante: "",
+      nombre: "MARÍA PRUEBA ÑANDÚ",
+      sucursal: "Matriz Coyoacán",
+      contrasena: "tres tristes tigres 42",
+      confirmacion: "tres tristes tigres 42",
+      efirmaCer: new Uint8Array(readFileSync(fixture("efirma.cer"))),
+      efirmaKey: new Uint8Array(readFileSync(fixture("efirma.key"))),
+      efirmaContrasena: "12345678a",
+    });
+    const sdg = join(dir, "x.sdg");
+    const zip = join(dir, "x.zip");
+    writeFileSync(sdg, r.sdg);
+
+    // La e.firma de prueba es autofirmada: sirve como su propia CA, así la verificación es completa.
+    openssl("cms", "-verify", "-inform", "DER", "-in", sdg, "-CAfile", fixture("efirma.cer"), "-purpose", "any", "-binary", "-out", zip);
+    const zipBytes = new Uint8Array(readFileSync(zip));
+    expect(zipBytes.subarray(0, 4)).toEqual(Uint8Array.of(0x50, 0x4b, 0x03, 0x04));
+
+    // Un solo byte cambiado en el ZIP → la firma ya no cuadra y OpenSSL lo rechaza.
+    const alterado = r.sdg.slice();
+    const inicioZip = alterado.findIndex((_, k) => alterado[k] === 0x50 && alterado[k + 1] === 0x4b && alterado[k + 2] === 0x03);
+    alterado[inicioZip + 40]! ^= 1;
+    writeFileSync(join(dir, "alterado.sdg"), alterado);
+    expect(() =>
+      openssl("cms", "-verify", "-inform", "DER", "-in", join(dir, "alterado.sdg"), "-CAfile", fixture("efirma.cer"), "-purpose", "any", "-binary", "-out", join(dir, "otro.zip")),
+    ).toThrow(/digest failure|verification failure/i);
+
+    const req = execFileSync("unzip", ["-p", zip], { maxBuffer: 1 << 20 });
+    expect(new Uint8Array(req)).toEqual(r.req);
   });
 });

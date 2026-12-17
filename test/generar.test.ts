@@ -1,8 +1,12 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { generarCSD, validarSolicitud, type Solicitud } from "../src/generar";
+import { ErrorCampo, generarCSD, validarSolicitud, type Solicitud } from "../src/generar";
 import { descifrarLlavePrivada } from "../src/crypto/pkcs8";
 import { verificarRequerimiento } from "../src/crypto/csr";
 import { forma } from "./forma-asn1";
+import { leerZip, zipDe } from "./sdg";
+
+const fixture = (nombre: string) => new Uint8Array(readFileSync(new URL(`fixtures/${nombre}`, import.meta.url)));
 
 const FISICA: Solicitud = {
   tipo: "fisica",
@@ -15,6 +19,10 @@ const FISICA: Solicitud = {
   sucursal: "Matriz Coyoacán",
   contrasena: "tres tristes tigres 42",
   confirmacion: "tres tristes tigres 42",
+  // e.firma de prueba (test/fixtures/README.md): RFC CACX7605101P8.
+  efirmaCer: fixture("efirma.cer"),
+  efirmaKey: fixture("efirma.key"),
+  efirmaContrasena: "12345678a",
 };
 
 const MORAL: Solicitud = {
@@ -73,13 +81,23 @@ describe("validarSolicitud", () => {
   it("sucursal de más de 64 caracteres", () => {
     expect(validarSolicitud({ ...FISICA, sucursal: "x".repeat(65) }).sucursal).toMatch(/64/);
   });
+
+  it("pide los tres datos de la e.firma", () => {
+    const e = validarSolicitud({ ...FISICA, efirmaCer: null, efirmaKey: new Uint8Array(), efirmaContrasena: "" });
+    expect(Object.keys(e).sort()).toEqual(["efirmaCer", "efirmaContrasena", "efirmaKey"]);
+  });
+
+  it("la contraseña del CSD no puede ser la de la e.firma", () => {
+    const c = "tres tristes tigres 42";
+    expect(validarSolicitud({ ...FISICA, efirmaContrasena: c }).contrasena).toMatch(/distinta a la de tu e.firma/);
+  });
 });
 
 describe("generarCSD", () => {
   it("genera un .key que abre con la contraseña y un .req válido de la misma llave", async () => {
     const r = await generarCSD(FISICA);
     expect(r.nombreKey).toBe("CSD_CACX7605101P8_Matriz_Coyoacan.key");
-    expect(r.nombreReq).toBe("CSD_CACX7605101P8_Matriz_Coyoacan.req");
+    expect(r.nombreSdg).toBe("CSD_CACX7605101P8_Matriz_Coyoacan.sdg");
 
     const pkcs8 = await descifrarLlavePrivada(r.key, FISICA.contrasena);
     const privada = await crypto.subtle.importKey("pkcs8", pkcs8.slice(), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-1" }, true, ["sign"]);
@@ -95,5 +113,32 @@ describe("generarCSD", () => {
 
   it("no genera nada si hay errores", async () => {
     await expect(generarCSD({ ...FISICA, curp: "" })).rejects.toThrow(/CURP/);
+  });
+
+  it("el .sdg lleva el .req en un ZIP con el nombre que usa Certifica", async () => {
+    // Fecha dentro de la vigencia de la e.firma de prueba (emitida el 16 de diciembre de 2026).
+    const ahora = new Date(2027, 0, 5, 18, 30, 12);
+    const r = await generarCSD(FISICA, ahora);
+    const { entradas } = await leerZip(zipDe(r.sdg));
+    expect(entradas).toHaveLength(1);
+    expect(entradas[0]!.nombre).toBe("CSD_Matriz_Coyoacan_CACX7605101P8_20270105_183012s.req");
+    expect(entradas[0]!.datos).toEqual(r.req);
+  });
+
+  it("acepta la e.firma del representante legal (persona moral)", async () => {
+    // La e.firma de prueba es de CACX7605101P8, el representante de MORAL.
+    await expect(generarCSD(MORAL)).resolves.toMatchObject({ nombreSdg: expect.stringMatching(/\.sdg$/) });
+  });
+
+  it("rechaza una e.firma de otro RFC", async () => {
+    const otro = { ...FISICA, rfc: "GOMA800101AB6", curp: "XEXX010101MNEXXXA4" };
+    const e = await generarCSD(otro).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ErrorCampo);
+    expect(e).toMatchObject({ campo: "efirmaCer", message: expect.stringMatching(/CACX7605101P8.*GOMA800101AB6/) });
+  });
+
+  it("los errores de la e.firma dicen en qué campo van", async () => {
+    const e = await generarCSD({ ...FISICA, efirmaContrasena: "mala" }).catch((x: unknown) => x);
+    expect(e).toMatchObject({ campo: "efirmaContrasena" });
   });
 });

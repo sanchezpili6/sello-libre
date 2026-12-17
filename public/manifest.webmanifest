@@ -1,5 +1,5 @@
 {
-  "name": "Sello Libre: genera tu .key y .req del CSD",
+  "name": "Sello Libre: genera tu CSD del SAT sin Windows",
   "short_name": "Sello Libre",
   "description": "Genera la llave y el requerimiento del Certificado de Sello Digital del SAT en tu navegador, sin Windows y sin internet.",
   "lang": "es-MX",

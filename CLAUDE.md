@@ -3,7 +3,7 @@
 ## Qué es
 Una página web estática que reemplaza a Certifica, el programa .jar del SAT, para generar
 lo necesario para tramitar un Certificado de Sello Digital (CSD): la llave privada (.key)
-y el requerimiento (.req). Es para la gente que no tiene Windows o se desespera con el SAT.
+y la solicitud firmada con la e.firma (.sdg), que es lo que pide CertiSAT Web. Es para la gente que no tiene Windows o se desespera con el SAT.
 No se monetiza. Objetivo: que funcione, que sea confiable y que se entienda.
 
 Vive en **`sello.sanchezpili.com`** (nombre provisional, confirmar), servida como archivos
@@ -40,18 +40,26 @@ El formato exacto está en **`docs/formato-sat.md`** (sacado del bytecode de Cer
 4. Exportar `.req`: PKCS#10 firmado con **SHA1withRSA** como Certifica (probar SHA-256 en un
    trámite real después, no antes). Subject: x500UniqueIdentifier, serialNumber, CN u O, OU.
    `challengePassword` = valor derivado del RFC (no lleva la contraseña).
-5. Descargar ambos con nombres claros (`CSD_<RFC>_<sucursal>.key` / `.req`), con `Blob` +
-   `<a download>`. Después de descargar, borrar del estado la llave y la contraseña.
-6. Guía paso a paso: subir el `.req` a CertiSAT Web con la e.firma, descargar el `.cer`,
+   **El `.req` no se descarga**: CertiSAT no lo acepta suelto (el `.req` suelto solo se usa
+   para tramitar la e.firma, no el CSD).
+4b. Ensobretar: el `.req` va en un ZIP (como `java.util.zip`) dentro de un CMS SignedData
+   BER firmado con SHA-1 y la **e.firma** de quien tramita (su `.cer`, `.key` y contraseña,
+   se piden en el formulario y se borran al terminar). Antes de firmar se revisa: contraseña,
+   que la llave corresponda al `.cer`, que no sea un CSD, vigencia y que su RFC sea el del
+   contribuyente o el del representante. Ver `docs/formato-sat.md`, sección `.sdg`.
+5. Descargar `.key` y `.sdg` con nombres claros (`CSD_<RFC>_<sucursal>.key` / `.sdg`), con
+   `Blob` + `<a download>`. Después de descargar, borrar del estado la llave y la contraseña.
+6. Guía paso a paso: subir el `.sdg` a CertiSAT Web con la e.firma, descargar el `.cer`,
    qué hacer con cada archivo y a quién (no) dárselo.
 7. Herramienta extra: verificar que un `.cer` corresponde a un `.key` (todo local).
 
 ## Fuera de alcance (v2)
-Convertir a .pem/.pfx para PACs, avisos de vencimiento, e.firma (FIEL), inglés.
+Convertir a .pem/.pfx para PACs, avisos de vencimiento, tramitar la e.firma (FIEL), inglés.
 
 ## Lo más delicado: compatibilidad exacta con el SAT
 No inventar el formato: copiarlo de una salida real de Certifica. **Hecho:**
-- `docs/formato-sat.md`: formato exacto del `.key` y del `.req`, con las rarezas de Certifica.
+- `docs/formato-sat.md`: formato exacto del `.key`, del `.req` y del `.sdg`, con las rarezas
+  de Certifica.
 - `test/fixtures/`: referencias reales (física, física con representante, moral) con datos
   ficticios, generadas con `tools/referencia/GenerarReferencia.java`. Ese arnés llama a las
   clases de `reference/Certifica.jar` sin interfaz; el jar no se sube al repo.
@@ -62,15 +70,18 @@ No inventar el formato: copiarlo de una salida real de Certifica. **Hecho:**
 ```
 src/
   crypto/   llaves.ts (RSA, WebCrypto) · pkcs8.ts (.key) · csr.ts (.req) · bytes.ts
-            · verificar.ts (.cer ↔ .key)
+            · verificar.ts (.cer ↔ .key, lectura de certificados) · efirma.ts (abrir y
+            validar la e.firma) · zip.ts (ZIP como Java) · sobre.ts (CMS → .sdg)
   sat/      rfc.ts · curp.ts · subject.ts (armado del subject y challengePassword)
   ui/       fuerza.ts (medidor de contraseña) · nombres.ts (nombres de archivo)
   generar.ts  validación del formulario y orquestación (sin DOM)
   main.ts   conecta index.html con lo anterior · estilos.css
   crypto/forge.ts  carga solo asn1/des/aes/util de node-forge (bundle de 91 kB)
 public/     manifest.webmanifest, íconos (generados con tools/iconos.mjs)
-test/       fixtures/ · forma-asn1.ts · *.test.ts (Vitest; openssl.test.ts usa openssl si existe)
-tools/      referencia/ (fixtures con Certifica.jar) · iconos.mjs · probar-archivo.mjs
+test/       fixtures/ (incl. e.firma ficticia y fisica.sdg) · forma-asn1.ts · sdg.ts
+            · *.test.ts (Vitest; openssl.test.ts usa openssl si existe)
+tools/      referencia/ (GenerarReferencia y GenerarSobre con Certifica.jar) · iconos.mjs
+            · probar-archivo.mjs
 vite.config.ts  CSP en <meta>, service worker generado (dist/sw.js) y modo "unarchivo"
                 (dist/sello-libre.html: JS y CSS en línea, CSP por hash SHA-256)
 deploy/     sello.sanchezpili.com.conf · sello-libre-headers.conf (snippet) · DEPLOY.md
@@ -140,11 +151,14 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
    un contenedor con `rrsync` sube y borra bien, y la llave no puede salir del directorio
    ni abrir shell. Dos builds seguidos dan bytes idénticos. actionlint sin errores.
    `test/deploy.test.ts` amarra la CSP de nginx a la de `vite.config.ts`.
-6. **Validación real** (checklist de abajo) y luego difundir.
+6. **Validación real** (checklist de abajo) y luego difundir. En la primera prueba real
+   (2026-12-16) salió que CertiSAT pide un `.sdg`, no el `.req`: se agregó la firma con la
+   e.firma (`.sdg` con la misma forma que el de Certifica; OpenSSL lo verifica).
 
 ## Validación antes de difundir
 - [x] El `.key` abre con `openssl pkcs8 -inform DER -in x.key` usando la contraseña (test/openssl.test.ts).
 - [x] El `.req` pasa `openssl req -verify` (test/openssl.test.ts).
+- [x] El `.sdg` pasa `openssl cms -verify` contra el `.cer` de la e.firma y trae el mismo `.req`.
 - [x] La estructura ASN.1 coincide con la referencia de Certifica (pruebas en verde).
 - [ ] Prueba real: tramitar un CSD propio con la herramienta en CertiSAT Web.
 - [ ] Timbrar una factura de prueba con un PAC usando ese CSD.
@@ -159,7 +173,8 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
 Todo en español, claro y sin jerga. Explicar qué es cada archivo, que la contraseña no se
 puede recuperar y que el `.key` no se comparte con nadie (ni con el contador por correo sin
 la contraseña aparte). Errores típicos: confundir CSD con e.firma, perder la contraseña,
-subir el archivo equivocado (el `.key` en vez del `.req`).
+subir el archivo equivocado (el `.key` en vez del `.sdg`), usar el `.cer` de un CSD en vez
+del de la e.firma.
 
 ## Contexto de la autora
 María del Pilar Sánchez: stack principal Python, React (TS/JS) y Vue. Mac con Apple Silicon.

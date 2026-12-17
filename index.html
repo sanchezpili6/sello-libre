@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <title>Sello Libre: genera tu .key y .req del CSD sin Windows</title>
+    <title>Sello Libre: genera tu CSD del SAT sin Windows</title>
     <meta
       name="description"
-      content="Genera en tu navegador la llave (.key) y el requerimiento (.req) para tramitar tu Certificado de Sello Digital del SAT. Sin instalar nada, sin Windows y sin enviar tus datos a ningún lado."
+      content="Genera en tu navegador la llave (.key) y la solicitud (.sdg) para tramitar tu Certificado de Sello Digital del SAT. Sin instalar nada, sin Windows y sin enviar tus datos a ningún lado."
     />
     <meta name="theme-color" content="#0b5d6b" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -30,7 +30,7 @@
         </p>
         <h1>Tu sello digital del SAT, <span class="resalte">sin Windows y sin Java</span></h1>
         <p class="bajada">
-          Genera la llave (.key) y el requerimiento (.req) del Certificado de Sello Digital (CSD), lo mismo que hace el
+          Genera la llave (.key) y la solicitud (.sdg) del Certificado de Sello Digital (CSD), lo mismo que hace el
           programa Certifica, pero aquí en tu navegador. Sirve en Mac, Linux, Windows y hasta en el celular.
         </p>
         <ul class="garantias">
@@ -82,7 +82,10 @@
             El <strong>CSD</strong> (sello digital) sirve para facturar. <strong>No es la e.firma</strong> (antes FIEL),
             aunque las dos usen archivos .cer y .key.
           </li>
-          <li>Para enviar la solicitud al SAT necesitas tu <strong>e.firma vigente</strong>. Esta página no la usa ni la pide.</li>
+          <li>
+            Necesitas tu <strong>e.firma vigente</strong>: su .cer, su .key y su contraseña. Con ella se firma la solicitud,
+            igual que en Certifica. Se usa aquí, en tu navegador, y no se guarda ni se envía.
+          </li>
           <li>Ten a la mano tu RFC, tu CURP y tu nombre tal como aparecen en tu Constancia de Situación Fiscal.</li>
         </ul>
       </section>
@@ -182,6 +185,34 @@
             </div>
           </fieldset>
 
+          <fieldset>
+            <legend>Tu e.firma (antes FIEL)</legend>
+            <p class="ayuda ayuda-bloque">
+              Con ella se firma la solicitud (.sdg) que subes al SAT. Es la de quien tramita: la tuya o, si es persona moral,
+              la de la empresa. Se usa solo aquí y se borra en cuanto terminas.
+            </p>
+            <div class="dos-columnas">
+              <div class="campo">
+                <label for="efirma-cer">Certificado (.cer)</label>
+                <input type="file" id="efirma-cer" name="efirmaCer" accept=".cer,.crt,.pem" aria-describedby="efirmaCer-error" />
+                <p class="error" id="efirmaCer-error" hidden></p>
+              </div>
+              <div class="campo">
+                <label for="efirma-key">Llave privada (.key)</label>
+                <input type="file" id="efirma-key" name="efirmaKey" accept=".key" aria-describedby="efirmaKey-error" />
+                <p class="error" id="efirmaKey-error" hidden></p>
+              </div>
+            </div>
+            <div class="campo">
+              <label for="efirma-contrasena">Contraseña de tu e.firma</label>
+              <div class="con-boton">
+                <input id="efirma-contrasena" name="efirmaContrasena" type="password" autocomplete="off" spellcheck="false" aria-describedby="efirmaContrasena-error" />
+                <button type="button" class="secundario mostrar" data-mostrar="efirma-contrasena" aria-pressed="false">Mostrar</button>
+              </div>
+              <p class="error" id="efirmaContrasena-error" hidden></p>
+            </div>
+          </fieldset>
+
           <div class="importante">
             <p><strong>Importante:</strong> la contraseña no se puede recuperar. Ni el SAT ni nadie más la conoce. Si la olvidas o pierdes el archivo .key, tendrás que tramitar un CSD nuevo.</p>
             <label class="casilla">
@@ -200,9 +231,9 @@
           <p>Descarga los dos y guárdalos juntos en una carpeta segura.</p>
           <div class="archivos">
             <div class="archivo">
-              <button type="button" class="primario" id="descargar-req">Descargar .req</button>
-              <p class="nombre-archivo" id="nombre-req"></p>
-              <p><strong>El requerimiento.</strong> Este es el que subes al SAT en CertiSAT Web.</p>
+              <button type="button" class="primario" id="descargar-sdg">Descargar .sdg</button>
+              <p class="nombre-archivo" id="nombre-sdg"></p>
+              <p><strong>La solicitud.</strong> Es el archivo que subes al SAT en CertiSAT Web.</p>
             </div>
             <div class="archivo">
               <button type="button" class="primario" id="descargar-key">Descargar .key</button>
@@ -219,12 +250,12 @@
       </section>
 
       <section id="que-sigue" aria-labelledby="que-sigue-titulo">
-        <h2 id="que-sigue-titulo"><span class="num" aria-hidden="true">2</span>Envía el .req al SAT</h2>
+        <h2 id="que-sigue-titulo"><span class="num" aria-hidden="true">2</span>Envía el .sdg al SAT</h2>
         <ol class="pasos">
           <li>Entra a <strong>CertiSAT Web</strong> desde el portal del SAT (sat.gob.mx). Busca "CertiSAT Web" o "Certificado de Sello Digital".</li>
           <li>Inicia sesión con tu <strong>e.firma</strong>: su .cer, su .key y <em>su</em> contraseña. No uses los archivos que acabas de crear.</li>
-          <li>Elige la opción para <strong>enviar la solicitud de Certificado de Sello Digital</strong>.</li>
-          <li>Selecciona tu archivo <strong>.req</strong> (el que empieza con <code>CSD_</code>) y firma la solicitud con tu e.firma.</li>
+          <li>Elige <strong>Envío de solicitud de certificados de sello digital</strong>.</li>
+          <li>En <em>Archivo de requerimiento</em>, selecciona tu archivo <strong>.sdg</strong> (el que empieza con <code>CSD_</code>) y da clic en <strong>Enviar requerimiento</strong>.</li>
           <li>Guarda el acuse.</li>
           <li>Entra a la opción de <strong>recuperación de certificados</strong>, busca por tu RFC y descarga el nuevo <strong>.cer</strong>. A veces tarda unos minutos en aparecer.</li>
           <li>Guarda el .cer junto con tu .key. Si quieres, comprueba abajo que corresponden.</li>
@@ -271,7 +302,14 @@
         </details>
         <details>
           <summary>Subí el archivo equivocado / el SAT rechazó mi archivo</summary>
-          <p>Al SAT solo se sube el <strong>.req</strong>. El <strong>.key</strong> nunca se sube a CertiSAT. Para iniciar sesión se usa la e.firma, no estos archivos.</p>
+          <p>A CertiSAT solo se sube el <strong>.sdg</strong>. El <strong>.key</strong> nunca se sube. Para iniciar sesión se usa la e.firma, no estos archivos.</p>
+        </details>
+        <details>
+          <summary>¿Por qué me pide mi e.firma?</summary>
+          <p>
+            El SAT solo acepta la solicitud firmada con la e.firma de quien tramita: Certifica también la pide. La firma se hace
+            aquí, en tu navegador, sin conexión. Tu e.firma no se guarda ni se envía, y se borra de la página en cuanto terminas.
+          </p>
         </details>
         <details>
           <summary>Olvidé la contraseña de mi llave</summary>
@@ -287,7 +325,7 @@
         </details>
         <details>
           <summary>Mi RFC tiene Ñ o &amp;</summary>
-          <p>Por ahora esta herramienta no puede generar el requerimiento para esos RFC. Usa Certifica del SAT mientras lo resolvemos.</p>
+          <p>Por ahora esta herramienta no puede generar la solicitud para esos RFC. Usa Certifica del SAT mientras lo resolvemos.</p>
         </details>
       </section>
     </main>

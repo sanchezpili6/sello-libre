@@ -66,3 +66,35 @@ function nodo(a: forge.asn1.Asn1): Nodo {
       return { tipo, valor: "<bytes>" };
   }
 }
+
+/**
+ * Esqueleto BER: etiquetas en orden, con profundidad y si la longitud es indefinida.
+ * No mira largos ni contenido de primitivos, así compara la *codificación* (BER indefinido
+ * vs DER) de dos archivos aunque cambien firmas, fechas o el tamaño del ZIP.
+ */
+export function esqueleto(bytes: Uint8Array): string[] {
+  const salida: string[] = [];
+  const leer = (o: number, prof: number): number => {
+    const tag = bytes[o]!;
+    let i = o + 1;
+    let largo = bytes[i++]!;
+    const indefinida = largo === 0x80;
+    if (largo > 0x80) {
+      let n = 0;
+      for (let k = 0; k < (largo & 0x7f); k++) n = (n << 8) | bytes[i++]!;
+      largo = n;
+    }
+    salida.push(`${"  ".repeat(prof)}${tag.toString(16).padStart(2, "0")}${indefinida ? " ∞" : ""}`);
+    if (!(tag & 0x20)) return i + largo; // primitivo
+    if (indefinida) {
+      while (!(bytes[i] === 0 && bytes[i + 1] === 0)) i = leer(i, prof + 1);
+      return i + 2;
+    }
+    const fin = i + largo;
+    while (i < fin) i = leer(i, prof + 1);
+    return fin;
+  };
+  const fin = leer(0, 0);
+  if (fin !== bytes.length) throw new Error(`sobran ${bytes.length - fin} bytes`);
+  return salida;
+}

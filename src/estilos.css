@@ -458,6 +458,9 @@ input[aria-invalid="true"] {
   font-size: 0.88rem;
   margin: 0.35rem 0 0;
 }
+.ayuda-bloque {
+  margin: 0 0 1rem;
+}
 .contador {
   float: right;
   font-variant-numeric: tabular-nums;
@@ -479,7 +482,7 @@ input[aria-invalid="true"] {
 .dos-columnas {
   display: grid;
   gap: 0 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(24rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
 }
 
 /* Medidor de contraseña */

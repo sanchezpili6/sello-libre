@@ -1,5 +1,6 @@
 // Prueba de punta a punta de la copia descargable: abre dist/sello-libre.html como file://
-// en Chrome sin ventana, genera un CSD de persona moral y comprueba que no hubo
+// en Chrome sin ventana, genera un CSD de persona moral (firmado con la e.firma de prueba
+// del representante) y comprueba que no hubo
 // peticiones de red ni mensajes en la consola (p. ej. violaciones de CSP).
 //
 // Uso:  npm run build && node tools/probar-archivo.mjs
@@ -9,7 +10,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const chrome =
   process.env.CHROME ??
@@ -51,9 +52,9 @@ try {
     if (d.method === "Network.requestWillBeSent" && !/^(file|data|blob):/.test(d.params.request.url)) red.push(d.params.request.url);
   });
   const cdp = (method, params = {}) =>
-    new Promise((r) => {
+    new Promise((ok, falla) => {
       const n = ++id;
-      pendientes.set(n, r);
+      pendientes.set(n, (d) => (d.error ? falla(new Error(`${method}: ${d.error.message}`)) : ok(d.result)));
       ws.send(JSON.stringify({ id: n, method, params }));
     });
 
@@ -63,6 +64,15 @@ try {
   await cdp("Page.enable");
   await cdp("Page.navigate", { url: archivo });
   await esperar(1500);
+
+  // La e.firma de prueba (test/fixtures): el navegador la lee como si la eligiera una persona.
+  await cdp("DOM.enable");
+  const { root } = await cdp("DOM.getDocument");
+  for (const [sel, nombre] of [["#efirma-cer", "efirma.cer"], ["#efirma-key", "efirma.key"]]) {
+    const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector: sel });
+    await cdp("DOM.setFileInputFiles", { nodeId, files: [fileURLToPath(new URL(`../test/fixtures/${nombre}`, import.meta.url))] });
+  }
+  await esperar(300);
 
   const { result } = await cdp("Runtime.evaluate", {
     awaitPromise: true,
@@ -76,16 +86,17 @@ try {
       set('rfcRepresentante', 'CACX7605101P8'); set('curpRepresentante', 'XEXX010101HNEXXXA4');
       set('nombre', 'ESCUELA KEMPER URGATE SA DE CV'); set('sucursal', 'Archivo local');
       set('contrasena', 'tres tristes tigres 42'); set('confirmacion', 'tres tristes tigres 42');
+      set('efirmaContrasena', '12345678a');
       f.elements.namedItem('entendido').checked = true;
       document.querySelector('#boton-generar').click();
       for (let i = 0; i < 100 && document.querySelector('#resultado').hidden; i++) await new Promise(r => setTimeout(r, 100));
       return { protocolo: location.protocol, generado: !document.querySelector('#resultado').hidden,
-               req: document.querySelector('#nombre-req').textContent, estado: document.querySelector('#estado').textContent };
+               sdg: document.querySelector('#nombre-sdg').textContent, estado: document.querySelector('#estado').textContent };
     })()`,
   });
   ws.close();
 
-  const r = result.result.value;
+  const r = result.value;
   console.log(r);
   const fallas = [];
   if (r.protocolo !== "file:") fallas.push(`se abrió como ${r.protocolo}`);

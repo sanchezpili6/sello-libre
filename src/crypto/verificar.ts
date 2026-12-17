@@ -63,12 +63,26 @@ function derDelCertificado(bytes: Uint8Array): string {
   return texto;
 }
 
-type Certificado = { serial: string; desde: Date; hasta: Date; subject: Map<string, string>; n: string; e: string };
+export type Certificado = {
+  /** El certificado completo en DER (cadena binaria). */
+  der: string;
+  /** Emisor y número de serie tal como vienen, en DER: identifican al firmante en un CMS. */
+  emisorDer: string;
+  serialDer: string;
+  serial: string;
+  desde: Date;
+  hasta: Date;
+  subject: Map<string, string>;
+  n: string;
+  e: string;
+};
 
-function leerCertificado(bytes: Uint8Array): Certificado {
+export function leerCertificado(bytes: Uint8Array): Certificado {
   let raiz: Asn1;
+  let der: string;
   try {
-    raiz = parsear(derDelCertificado(bytes));
+    der = derDelCertificado(bytes);
+    raiz = parsear(der);
   } catch (e) {
     throw e instanceof Error && e.message.startsWith("Ese archivo") ? e : new Error(NO_ES_CER);
   }
@@ -86,7 +100,7 @@ function leerCertificado(bytes: Uint8Array): Certificado {
   // TBSCertificate: [0] versión (opcional), serial, firma, emisor, vigencia, sujeto, llave pública…
   const tbs = hijos(primero);
   const campos = tbs[0]?.tagClass === A.Class.CONTEXT_SPECIFIC ? tbs.slice(1) : tbs;
-  const [serial, , , vigencia, sujeto, spki] = campos;
+  const [serial, , emisor, vigencia, sujeto, spki] = campos;
 
   const fecha = (a: Asn1 | undefined) => {
     const v = primitivo(a);
@@ -118,6 +132,9 @@ function leerCertificado(bytes: Uint8Array): Certificado {
   const [n, e] = hijos(parsear(bits.slice(1)), "El certificado no tiene una llave RSA.");
 
   return {
+    der,
+    emisorDer: A.toDer(emisor!).getBytes(),
+    serialDer: A.toDer(serial!).getBytes(),
     serial: forge.util.bytesToHex(primitivo(serial)),
     desde: fecha(desde),
     hasta: fecha(hasta),
@@ -138,32 +155,35 @@ export async function verificarParCerKey(cer: Uint8Array, key: Uint8Array, contr
   let n: string;
   let e: string;
   try {
-    // PrivateKeyInfo { versión, algoritmo, OCTET STRING { RSAPrivateKey { 0, n, e, … } } }
-    const rsa = hijos(parsear(primitivo(hijos(parsear(aBinario(pkcs8)))[2])));
-    n = entero(rsa[1]);
-    e = entero(rsa[2]);
+    ({ n, e } = moduloDePkcs8(pkcs8));
   } finally {
     pkcs8.fill(0);
   }
-  const coinciden = n === cert.n && e === cert.e;
+  return { coinciden: n === cert.n && e === cert.e, certificado: datosDelCertificado(cert) };
+}
 
+/** Módulo y exponente de una llave RSA en PKCS#8 sin cifrar, para compararlos con un certificado. */
+export function moduloDePkcs8(pkcs8: Uint8Array): { n: string; e: string } {
+  // PrivateKeyInfo { versión, algoritmo, OCTET STRING { RSAPrivateKey { 0, n, e, … } } }
+  const rsa = hijos(parsear(primitivo(hijos(parsear(aBinario(pkcs8)))[2])));
+  return { n: entero(rsa[1]), e: entero(rsa[2]) };
+}
+
+export function datosDelCertificado(cert: Certificado): DatosCertificado {
   const uid = cert.subject.get("2.5.4.45");
   const serial = cert.subject.get("2.5.4.5");
   const sucursal = cert.subject.get("2.5.4.11");
   const ahora = new Date();
   return {
-    coinciden,
-    certificado: {
-      rfc: uid?.split("/")[0]?.trim(),
-      curp: serial?.split("/")[0]?.trim() || undefined,
-      nombre: cert.subject.get("2.5.4.3") ?? cert.subject.get("2.5.4.10"),
-      sucursal,
-      numeroCertificado: numeroCertificado(cert.serial),
-      desde: cert.desde,
-      hasta: cert.hasta,
-      vigente: cert.desde <= ahora && ahora <= cert.hasta,
-      esCSD: Boolean(sucursal),
-    },
+    rfc: uid?.split("/")[0]?.trim(),
+    curp: serial?.split("/")[0]?.trim() || undefined,
+    nombre: cert.subject.get("2.5.4.3") ?? cert.subject.get("2.5.4.10"),
+    sucursal,
+    numeroCertificado: numeroCertificado(cert.serial),
+    desde: cert.desde,
+    hasta: cert.hasta,
+    vigente: cert.desde <= ahora && ahora <= cert.hasta,
+    esCSD: Boolean(sucursal),
   };
 }
 

@@ -1,6 +1,6 @@
 // Conecta la página con la lógica. Nada de lo que se escribe aquí se guarda ni se envía.
 
-import { contextoContrasena, generarCSD, usaRepresentante, validarSolicitud, type ArchivosCSD, type Campo, type Solicitud } from "./generar";
+import { contextoContrasena, ErrorCampo, generarCSD, usaRepresentante, validarSolicitud, type ArchivosCSD, type Campo, type Solicitud } from "./generar";
 import { verificarParCerKey } from "./crypto/verificar";
 import { MAX_SUCURSAL } from "./sat/subject";
 import { medirFuerza } from "./ui/fuerza";
@@ -13,7 +13,31 @@ const $ = <T extends HTMLElement = HTMLElement>(sel: string) => {
 
 const form = $<HTMLFormElement>("#formulario");
 const campo = (nombre: string) => form.elements.namedItem(nombre) as HTMLInputElement;
-const CAMPOS: Campo[] = ["rfc", "curp", "rfcRepresentante", "curpRepresentante", "nombre", "sucursal", "contrasena", "confirmacion"];
+const CAMPOS: Campo[] = [
+  "rfc",
+  "curp",
+  "rfcRepresentante",
+  "curpRepresentante",
+  "nombre",
+  "sucursal",
+  "contrasena",
+  "confirmacion",
+  "efirmaCer",
+  "efirmaKey",
+  "efirmaContrasena",
+];
+
+// Los archivos de la e.firma se leen al elegirlos (leer() tiene que ser síncrona).
+const efirma: { efirmaCer: Uint8Array | null; efirmaKey: Uint8Array | null } = { efirmaCer: null, efirmaKey: null };
+
+function olvidarEfirma() {
+  efirma.efirmaCer?.fill(0);
+  efirma.efirmaKey?.fill(0);
+  efirma.efirmaCer = efirma.efirmaKey = null;
+  campo("efirmaCer").value = "";
+  campo("efirmaKey").value = "";
+  campo("efirmaContrasena").value = "";
+}
 
 function leer(): Solicitud {
   return {
@@ -27,6 +51,9 @@ function leer(): Solicitud {
     sucursal: campo("sucursal").value,
     contrasena: campo("contrasena").value,
     confirmacion: campo("confirmacion").value,
+    efirmaCer: efirma.efirmaCer,
+    efirmaKey: efirma.efirmaKey,
+    efirmaContrasena: campo("efirmaContrasena").value,
   };
 }
 
@@ -103,8 +130,16 @@ for (const b of document.querySelectorAll<HTMLButtonElement>("[data-mostrar]")) 
 
 // --- Eventos del formulario ------------------------------------------------
 
-form.addEventListener("change", (ev) => {
+form.addEventListener("change", async (ev) => {
   const t = ev.target as HTMLInputElement;
+  if (t.name === "efirmaCer" || t.name === "efirmaKey") {
+    const nombre = t.name;
+    efirma[nombre]?.fill(0);
+    const archivo = t.files?.[0];
+    efirma[nombre] = archivo ? new Uint8Array(await archivo.arrayBuffer()) : null;
+    tocados.add(nombre);
+    validarVisibles(false);
+  }
   if (t.name === "tipo" || t.name === "conRepresentante") {
     actualizarVisibilidad();
     validarVisibles(false);
@@ -131,7 +166,8 @@ form.addEventListener("focusout", (ev) => {
 // --- Generar ---------------------------------------------------------------
 
 let archivos: ArchivosCSD | null = null;
-const descargados = new Set<"key" | "req">();
+type Tipo = "key" | "sdg";
+const descargados = new Set<Tipo>();
 const estado = $("#estado");
 const boton = $<HTMLButtonElement>("#boton-generar");
 
@@ -150,18 +186,26 @@ form.addEventListener("submit", async (ev) => {
 
   boton.disabled = true;
   estado.classList.remove("error");
-  estado.textContent = "Generando tu llave… puede tardar unos segundos.";
+  estado.textContent = "Generando tu llave y firmando la solicitud… puede tardar unos segundos.";
   try {
     archivos = await generarCSD(leer());
     descargados.clear();
     campo("contrasena").value = "";
     campo("confirmacion").value = "";
+    olvidarEfirma();
     actualizarFuerza();
     estado.textContent = "";
     mostrarResultado(archivos);
   } catch (e) {
-    estado.textContent = `No se pudo generar: ${(e as Error).message}`;
     estado.classList.add("error");
+    if (e instanceof ErrorCampo) {
+      mostrarError(e.campo, e.message);
+      tocados.add(e.campo);
+      estado.textContent = "Revisa los campos marcados.";
+      campo(e.campo).focus();
+    } else {
+      estado.textContent = `No se pudo generar: ${(e as Error).message}`;
+    }
   } finally {
     boton.disabled = false;
   }
@@ -169,19 +213,19 @@ form.addEventListener("submit", async (ev) => {
 
 function mostrarResultado(a: ArchivosCSD) {
   form.hidden = true;
-  $("#nombre-req").textContent = a.nombreReq;
+  $("#nombre-sdg").textContent = a.nombreSdg;
   $("#nombre-key").textContent = a.nombreKey;
-  for (const id of ["#descargar-req", "#descargar-key"]) delete $(id).parentElement!.dataset.descargado;
+  for (const id of ["#descargar-sdg", "#descargar-key"]) delete $(id).parentElement!.dataset.descargado;
   $("#estado-descargas").textContent = "";
   const r = $("#resultado");
   r.hidden = false;
   r.focus();
 }
 
-function descargar(tipo: "key" | "req") {
+function descargar(tipo: Tipo) {
   if (!archivos) return;
-  const bytes = tipo === "key" ? archivos.key : archivos.req;
-  const nombre = tipo === "key" ? archivos.nombreKey : archivos.nombreReq;
+  const bytes = tipo === "key" ? archivos.key : archivos.sdg;
+  const nombre = tipo === "key" ? archivos.nombreKey : archivos.nombreSdg;
   const url = URL.createObjectURL(new Blob([bytes.slice()], { type: "application/octet-stream" }));
   const a = document.createElement("a");
   a.href = url;
@@ -196,14 +240,15 @@ function descargar(tipo: "key" | "req") {
   $("#estado-descargas").textContent =
     descargados.size === 2
       ? "Listo: descargaste los dos archivos. Revisa tu carpeta de descargas."
-      : `Descargaste el .${tipo}. Falta el .${tipo === "key" ? "req" : "key"}.`;
+      : `Descargaste el .${tipo}. Falta el .${tipo === "key" ? "sdg" : "key"}.`;
 }
 
-$("#descargar-req").addEventListener("click", () => descargar("req"));
+$("#descargar-sdg").addEventListener("click", () => descargar("sdg"));
 $("#descargar-key").addEventListener("click", () => descargar("key"));
 
 function olvidarArchivos() {
   archivos?.key.fill(0);
+  archivos?.sdg.fill(0);
   archivos?.req.fill(0);
   archivos = null;
 }
@@ -217,6 +262,7 @@ $("#otro").addEventListener("click", () => {
   campo("sucursal").value = "";
   campo("entendido").checked = false;
   tocados.delete("sucursal");
+  for (const c of ["efirmaCer", "efirmaKey", "efirmaContrasena"]) tocados.delete(c);
   actualizarContador();
   campo("sucursal").focus();
 });
