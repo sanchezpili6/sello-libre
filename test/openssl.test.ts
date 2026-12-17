@@ -79,7 +79,10 @@ describe.skipIf(!hayOpenssl())("openssl", () => {
     writeFileSync(sdg, r.sdg);
 
     // La e.firma de prueba es autofirmada: sirve como su propia CA, así la verificación es completa.
-    openssl("cms", "-verify", "-inform", "DER", "-in", sdg, "-CAfile", fixture("efirma.cer"), "-purpose", "any", "-binary", "-out", zip);
+    // En PEM: OpenSSL 3.0 (Ubuntu) no acepta un -CAfile en DER.
+    const ca = join(dir, "efirma.pem");
+    openssl("x509", "-inform", "DER", "-in", fixture("efirma.cer"), "-out", ca);
+    openssl("cms", "-verify", "-inform", "DER", "-in", sdg, "-CAfile", ca, "-purpose", "any", "-binary", "-out", zip);
     const zipBytes = new Uint8Array(readFileSync(zip));
     expect(zipBytes.subarray(0, 4)).toEqual(Uint8Array.of(0x50, 0x4b, 0x03, 0x04));
 
@@ -89,7 +92,7 @@ describe.skipIf(!hayOpenssl())("openssl", () => {
     alterado[inicioZip + 40]! ^= 1;
     writeFileSync(join(dir, "alterado.sdg"), alterado);
     expect(() =>
-      openssl("cms", "-verify", "-inform", "DER", "-in", join(dir, "alterado.sdg"), "-CAfile", fixture("efirma.cer"), "-purpose", "any", "-binary", "-out", join(dir, "otro.zip")),
+      openssl("cms", "-verify", "-inform", "DER", "-in", join(dir, "alterado.sdg"), "-CAfile", ca, "-purpose", "any", "-binary", "-out", join(dir, "otro.zip")),
     ).toThrow(/digest failure|verification failure/i);
 
     const req = execFileSync("unzip", ["-p", zip], { maxBuffer: 1 << 20 });
