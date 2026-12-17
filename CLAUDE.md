@@ -127,8 +127,8 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
 0. ~~`git init`, licencia, README~~ ✔ (2026-12-16; MIT). Falta crear el repo público en GitHub.
 1. ~~**Referencia SAT**~~ ✔ (2026-12-16): formato documentado y fixtures generadas. Lo que
    falta solo se confirma con el SAT real (fase 6).
-2. **Núcleo cripto con pruebas** ✔ (2026-12-16) salvo la verificación `.cer`↔`.key`
-   (necesita un `.cer` de prueba). 51 pruebas: misma forma ASN.1 que Certifica en los tres
+2. **Núcleo cripto con pruebas** ✔ (2026-12-16); la verificación `.cer`↔`.key` quedó
+   probada con un CSD real emitido por el SAT. 51 pruebas: misma forma ASN.1 que Certifica en los tres
    casos, descifra las llaves de Certifica, OpenSSL abre y verifica lo nuestro.
 3. **UI** ✔ (2026-12-16): formulario (física/moral/representante), validación en vivo,
    medidor, descargas, guía de CertiSAT, verificación .cer↔.key, dudas comunes, modo oscuro.
@@ -154,14 +154,17 @@ Contexto: nginx del host sirve `sanchezpili.com` desde `/var/www/sanchezpili` y
    (2026-12-16) salió que CertiSAT pide un `.sdg`, no el `.req`: se agregó la firma con la
    e.firma (`.sdg` con la misma forma que el de Certifica; OpenSSL lo verifica). En la
    segunda, CertiSAT lo rechazó por «datos diferentes del certificado que lo ensobreta»: los
-   datos se pedían a mano; ahora salen de la e.firma, como en Certifica.
+   datos se pedían a mano; ahora salen de la e.firma, como en Certifica. En la tercera,
+   CertiSAT aceptó el `.sdg` y emitió el certificado. Falta timbrar con un PAC.
 
 ## Validación antes de difundir
 - [x] El `.key` abre con `openssl pkcs8 -inform DER -in x.key` usando la contraseña (test/openssl.test.ts).
 - [x] El `.req` pasa `openssl req -verify` (test/openssl.test.ts).
 - [x] El `.sdg` pasa `openssl cms -verify` contra el `.cer` de la e.firma y trae el mismo `.req`.
 - [x] La estructura ASN.1 coincide con la referencia de Certifica (pruebas en verde).
-- [ ] Prueba real: tramitar un CSD propio con la herramienta en CertiSAT Web.
+- [x] Prueba real: tramitar un CSD propio con la herramienta en CertiSAT Web (2026-12-16:
+      CertiSAT aceptó el `.sdg`, dio acuse y emitió el `.cer`; la verificación `.cer`↔`.key`
+      de la página dice que corresponden y lee bien número, RFC, nombre, sucursal y vigencia).
 - [ ] Timbrar una factura de prueba con un PAC usando ese CSD.
 - [ ] DevTools → Network: cero peticiones al generar; la consola no muestra violaciones de CSP.
 - [x] Funciona sin servidor (PWA en caché) y desde `file://` en Chrome.

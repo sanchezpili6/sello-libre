@@ -225,7 +225,8 @@ antes de que el SAT lo rechace.
 
 ## Pendiente (solo se puede con el SAT real)
 
-1. Que CertiSAT Web acepte un `.sdg` de Sello Libre (fase de validación).
+1. ~~Que CertiSAT Web acepte un `.sdg` de Sello Libre~~: aceptado el 2026-12-16 (persona
+   física, SHA-1, datos tomados de la e.firma); el SAT emitió el `.cer`.
 2. Que un PAC acepte el `.key` con sal e IV aleatorios.
 3. Si CertiSAT acepta un `.req` firmado con SHA-256 (opcional; por ahora SHA-1 como Certifica).
 4. Cómo se comportan los RFC con `Ñ` o `&` (PrintableString no los admite).
